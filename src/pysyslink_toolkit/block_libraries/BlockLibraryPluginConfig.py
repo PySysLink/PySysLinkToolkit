@@ -104,12 +104,12 @@ class BlockTypeConfig:
         )
 
         output_types = self._resolve_port_type_dict(
-            self.outputPortTypes, output_count, configuration_values
+            self.outputPortTypes, output_count, configuration_values, inheritance_group_offset=input_count
         )
 
         return input_types, output_types
 
-    def _resolve_port_type_dict(self, configs: Dict[str | int, PortTypeConfig], expected_count: int, configuration_values: Dict[str, Any]) -> List[PortType]:
+    def _resolve_port_type_dict(self, configs: Dict[str | int, PortTypeConfig], expected_count: int, configuration_values: Dict[str, Any], inheritance_group_offset: int = 0) -> List[PortType]:
         """
         Resolve a port-type dictionary into a list ordered by port index.
 
@@ -126,6 +126,7 @@ class BlockTypeConfig:
         # Resolve defaults first
         all_cfg = configs.get("all")
         others_cfg = configs.get("others")
+        by_configuration_cfg = configs.get("by_configuration")
 
         all_type = (
             self._resolve_port_type(all_cfg, configuration_values)
@@ -144,11 +145,58 @@ class BlockTypeConfig:
             for i in range(expected_count):
                 result[i] = all_type
 
+        # Apply "by_configuration"
+        if by_configuration_cfg is not None:
+            configuration_name = by_configuration_cfg.configuration_value
+
+            if not isinstance(configuration_name, str):
+                raise ValueError(
+                    "'by_configuration' requires a string 'configuration_value'"
+                )
+
+            if configuration_name not in configuration_values:
+                raise ValueError(
+                    f"Configuration value '{configuration_name}' not found"
+                )
+
+            configured_values = configuration_values[configuration_name]
+
+            if not isinstance(configured_values, (list, tuple)):
+                raise ValueError(
+                    f"Configuration value '{configuration_name}' must be a list"
+                )
+
+            if len(configured_values) != expected_count:
+                raise ValueError(
+                    f"Configuration value '{configuration_name}' contains "
+                    f"{len(configured_values)} elements, but expected "
+                    f"{expected_count}"
+                )
+
+            # The remaining properties define the common port configuration.
+            base_port_cfg = PortTypeConfig(port_category=by_configuration_cfg.port_category)
+
+            for idx, configured_value in enumerate(configured_values):
+                port_type_cfg = base_port_cfg
+                port_type_cfg.signal_value_type = configured_value if PortCategory(base_port_cfg.port_category) == PortCategory.fully_supported_signal_value else None
+                port_type_cfg.enumeration_name = configured_value if PortCategory(base_port_cfg.port_category) == PortCategory.enumeration else None
+                port_type_cfg.structure_name = configured_value if PortCategory(base_port_cfg.port_category) == PortCategory.structure else None
+                port_type_cfg.pointing_object_class_name = configured_value if PortCategory(base_port_cfg.port_category) == PortCategory.pointer_to_object else None
+                port_type_cfg.other_type_name = configured_value if PortCategory(base_port_cfg.port_category) == PortCategory.other_type else None
+                port_type_cfg.supported_port_types_for_inheritance = [configured_value] if PortCategory(base_port_cfg.port_category) == PortCategory.inherited else None
+                port_type_cfg.inheritance_group = idx + inheritance_group_offset
+
+                result[idx] = self._resolve_port_type(
+                    port_type_cfg,
+                    configuration_values
+                )
+
+
         range_configs: list[tuple[int, int, PortTypeConfig]] = []
         explicit_configs: list[tuple[int, PortTypeConfig]] = []
 
         for key, cfg in configs.items():
-            if key in ("all", "others"):
+            if key in ("all", "others", "by_configuration"):
                 continue
 
             if isinstance(key, int):

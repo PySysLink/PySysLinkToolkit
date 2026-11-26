@@ -36,26 +36,29 @@ class PortType:
     inheritance_group: int = 0 # Ports with the same inheritance group within a block inherit at the same time, their types are the same
 
     def to_string(self):
+        value = "Unknown"
         if self.port_category == PortCategory.fully_supported_signal_value:
-            return f"FullySupportedSignalValue.{self.signal_value_type.value}" if self.signal_value_type else "FullySupportedSignalValueType.Any"
+            value = f"FullySupportedSignalValue.{self.signal_value_type.value}" if self.signal_value_type else "FullySupportedSignalValueType.Any"
         elif self.port_category == PortCategory.enumeration:
-            return f"Enumeration:{self.enumeration_name}"
+            value = f"Enumeration:{self.enumeration_name}"
         elif self.port_category == PortCategory.structure:
-            return f"Structure:{self.structure_name}"
+            value = f"Structure:{self.structure_name}"
         elif self.port_category == PortCategory.pointer_to_object:
-            return f"PointerToObject:{self.pointing_object_class_name}"
+            value = f"PointerToObject:{self.pointing_object_class_name}"
         elif self.port_category == PortCategory.other_type:
-            return f"OtherType:{self.other_type_name}"
+            value = f"OtherType:{self.other_type_name}"
         elif self.port_category == PortCategory.inherited: 
             if self.supported_port_types_for_inheritance is None:
-                return "Inherited:None"
+                value = "Inherited:None"
             else:
                 supported_types_str = ",".join(
                     [t.to_string() if isinstance(t, PortType) else t for t in self.supported_port_types_for_inheritance]
                 )
-                return f"Inherited:[{supported_types_str}]"
+                value = f"Inherited:[{supported_types_str}]"
         else:
-            return "Unknown"
+            value = "Unknown"
+
+        return value
     
     def to_dict(self):
         base = {
@@ -104,6 +107,7 @@ class PortType:
 @dataclass
 class PortTypeConfig:
     port_category: str = "FullySupportedSignalValue"
+
     signal_value_type: str | None = None
     enumeration_name: str | None = None
     structure_name: str | None = None
@@ -113,7 +117,6 @@ class PortTypeConfig:
 
     inheritance_group: int = 0
 
-    # @classmethod
-    # def from_dic
+    configuration_value: str | None = None
 
 

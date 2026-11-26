@@ -25,8 +25,8 @@ class LowLevelBlock:
             "OutputPortNumber[int]": self.output_port_number,
             "OutputPortTypes[vector<string>]": self.output_port_types,
         }
-        d.update(self.extra)
-        return d
+        self.extra.update(d) ## To avoid overriding things like OutputPortTypes[vector<string>]
+        return self.extra
 
 class LowLevelLink:
     def __init__(
