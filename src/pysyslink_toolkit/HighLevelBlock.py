@@ -4,6 +4,19 @@ from typing import Any, Dict, List, Optional
 
 from pysyslink_toolkit.PortType import PortType
 
+_LITERAL_STRING_PROPERTY_TYPES = {
+    "string",
+    "code",
+    "multiline",
+    "expression",
+    "enum",
+    "file",
+    "directory",
+    "color",
+    "json",
+}
+
+
 class HighLevelBlock:
     def __init__(
         self,
@@ -65,10 +78,17 @@ class HighLevelBlock:
                 raise ValueError(f"Property entry for '{key}' must be a dict with 'type' and 'value'")
 
             ptype = entry.get("type")
+            if not isinstance(ptype, str):
+                raise ValueError(f"Property type for '{key}' must be a string")
             value = entry.get("value")
 
             # Evaluate expressions when appropriate
-            if isinstance(value, str) and ptype != "string" and not ptype.startswith("enum(") and not ptype.startswith("options("):
+            if (
+                isinstance(value, str)
+                and ptype not in _LITERAL_STRING_PROPERTY_TYPES
+                and not ptype.startswith("enum(")
+                and not ptype.startswith("options(")
+            ):
                 try:
                     evaluated = eval(
                         value,
@@ -80,10 +100,7 @@ class HighLevelBlock:
             else:
                 evaluated = value
 
-            parsed_props[key] = {
-                "type": ptype,
-                "value": evaluated
-            }
+            parsed_props[key] = {**entry, "type": ptype, "value": evaluated}
 
         return cls(
             id=block_id,

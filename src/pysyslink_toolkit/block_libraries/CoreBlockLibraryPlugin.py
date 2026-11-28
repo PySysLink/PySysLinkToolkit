@@ -9,6 +9,20 @@ from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlu
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryPluginConfig
 
 
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1"}:
+            return True
+        if normalized in {"false", "0"}:
+            return False
+    raise ValueError(f"Expected a boolean value, got {value!r}")
+
+
 
 class CoreBlockLibraryPlugin(BlockLibraryPlugin):
     def __init__(self, block_library_plugin_config: BlockLibraryPluginConfig):
@@ -40,8 +54,11 @@ class CoreBlockLibraryPlugin(BlockLibraryPlugin):
                 elif parameter_type == "int":
                     converted[key + "[int]"] = int(value)
                 elif parameter_type == "bool":
-                    converted[key + "[bool]"] = bool(value)
-                elif parameter_type == "string":
+                    converted[key + "[bool]"] = _as_bool(value)
+                elif parameter_type in {
+                    "string", "code", "multiline", "expression", "enum",
+                    "file", "directory", "color",
+                }:
                     converted[key + "[string]"] = str(value)
                 elif parameter_type == "complex_double":
                     converted[key + "[complex_double]"] = str(complex(value))
@@ -57,13 +74,25 @@ class CoreBlockLibraryPlugin(BlockLibraryPlugin):
                 elif parameter_type == "matrix<complex_double>":
                     converted[key + "[matrix<complex_double>]"] = str(value)
 
-                elif parameter_type.endswith("[]") and isinstance(value, list):
-                    base_type = parameter_type[:-2]
-                    if base_type == "double":
+                elif parameter_type.endswith("[]") or (
+                    parameter_type.startswith("vector<") and parameter_type.endswith(">")
+                ):
+                    if not isinstance(value, list):
+                        raise ValueError(f"Expected a list for property type {parameter_type}")
+                    if parameter_type.startswith("vector<"):
+                        base_type = parameter_type[len("vector<"):-1]
+                    else:
+                        base_type = parameter_type[:-2]
+                    if base_type in {"double", "float"}:
                         converted[key + "[vector<double>]"] = [float(v) for v in value]
                     elif base_type == "int":
                         converted[key + "[vector<int>]"] = [int(v) for v in value]
-                    elif base_type == "string":
+                    elif base_type == "bool":
+                        converted[key + "[vector<bool>]"] = [_as_bool(v) for v in value]
+                    elif base_type in {
+                        "string", "code", "multiline", "expression", "enum",
+                        "file", "directory", "color",
+                    }:
                         converted[key + "[vector<string>]"] = [str(v) for v in value]
                     elif base_type == "complex_double":
                         converted[key + "[vector<complex_double>]"] = [str(complex(v)) for v in value]
