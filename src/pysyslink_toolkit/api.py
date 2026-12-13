@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import json
 import os
 import pathlib
@@ -11,7 +12,7 @@ from pysyslink_toolkit.SubsystemRenderInformation import SubsystemRenderInformat
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.HighLevelSystem import HighLevelSystem
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
-from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation
+from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
 from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlugin
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryConfig
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths, resolve_block_libraries
@@ -94,6 +95,70 @@ def get_available_block_libraries(toolkit_config_path: str | None) -> List[Block
         libraries.extend(plugin.block_library_plugin_config.blockLibraries)
     return resolve_block_libraries(libraries)
 
+def get_available_block_libraries_with_previews(
+    toolkit_config_path: str | None
+) -> List[Dict[str, Any]]:
+    toolkit_config = parse_toolkit_config(toolkit_config_path)
+    plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
+
+    libraries = [
+        library
+        for plugin in plugins
+        for library in plugin.block_library_plugin_config.blockLibraries
+    ]
+    resolved_libraries = resolve_block_libraries(libraries)
+    library_data = [dataclasses.asdict(library) for library in resolved_libraries]
+
+    for library, resolved_library, serialized_library in zip(
+        libraries, resolved_libraries, library_data
+    ):
+        for block_type, resolved_block_type, serialized_block_type in zip(
+            library.blockTypes,
+            resolved_library.blockTypes,
+            serialized_library["blockTypes"],
+        ):
+            configuration_values = {}
+            for config_value in block_type.configurationValues.values():
+                value = config_value.defaultValue
+                if value is None:
+                    value = (
+                        [1]
+                        if config_value.type.endswith("[]")
+                        else 1
+                    )
+                configuration_values[config_value.name] = value
+
+            input_ports, output_ports = block_type.get_port_number(configuration_values)
+            if block_type.inputPortTypes:
+                input_port_types = block_type.get_port_types(configuration_values)[0]
+            else:
+                input_port_types = []
+            if block_type.outputPortTypes:
+                output_port_types = block_type.get_port_types(configuration_values)[1]
+            else:
+                output_port_types = []
+            input_port_labels, output_port_labels = block_type.get_port_labels(configuration_values)
+
+            render_information = BlockRenderInformation()
+            render_information.shape = block_type.blockShape or BlockShape.square
+            if block_type.blockWidth is not None:
+                render_information.default_width = block_type.blockWidth
+            if block_type.blockHeight is not None:
+                render_information.default_height = block_type.blockHeight
+            render_information.text = block_type.get_block_text(
+                configuration_values,
+                block_type.name,
+            )
+            render_information.input_ports = input_ports
+            render_information.output_ports = output_ports
+            render_information.input_port_types = input_port_types
+            render_information.output_port_types = output_port_types
+            render_information.input_port_labels = input_port_labels
+            render_information.output_port_labels = output_port_labels
+            serialized_block_type["previewRenderInformation"] = render_information.to_dict()
+
+    return library_data
+
 def get_block_render_information(toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str) -> BlockRenderInformation:
     """
     Return render information for a block.
@@ -107,6 +172,13 @@ def get_block_render_information(toolkit_config_path: str | None, block_data: Di
     block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
     print(f"Block data for render: {block_data}")
     print(f"Looking for render info on block: {block.block_library}, {block.block_type}, {block.label}")
+    return _get_render_information_for_block(block, pslk_path, block_library_plugins)
+
+def _get_render_information_for_block(
+    block: HighLevelBlock,
+    pslk_path: str,
+    block_library_plugins: List[BlockLibraryPlugin],
+) -> BlockRenderInformation:
     for plugin in block_library_plugins:
         try:
             print(f"Testing plugin {plugin.block_library_plugin_config.pluginName}")

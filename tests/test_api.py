@@ -65,6 +65,18 @@ def test_get_available_block_libraries(config_path):
     assert isinstance(libs, list)
     assert any(lib.name == "dummy_library" for lib in libs)
 
+def test_get_available_block_libraries_with_previews(config_path):
+    libraries = api.get_available_block_libraries_with_previews(config_path)
+    dummy_library = next(library for library in libraries if library["name"] == "dummy_library")
+    dummy_block = next(block for block in dummy_library["blockTypes"] if block["name"] == "dummy")
+    preview = dummy_block["previewRenderInformation"]
+
+    assert preview["shape"] == "square"
+    assert preview["default_width"] == 140.0
+    assert preview["default_height"] == 60.0
+    assert preview["input_ports"] == 2
+    assert preview["output_ports"] == 3
+
 def test_get_block_render_information(config_path):
     block_data = {
         "id": "block1",
