@@ -52,7 +52,9 @@ class BlockTypeConfig:
 
     commonBlock: str | None = None
     configurationValues: Dict[str, ConfigurationValue] = field(default_factory=dict)
-    blockShape: BlockShape = BlockShape.square
+    blockShape: BlockShape | None = None
+    blockWidth: float | None = None
+    blockHeight: float | None = None
     blockText: str | None = None
     blockTextExpression: str | None = None
     metadata: dict = field(default_factory=dict)

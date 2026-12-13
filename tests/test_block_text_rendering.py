@@ -100,6 +100,9 @@ def test_block_text_expression_is_loaded_and_inherited_from_common_block(tmp_pat
                     {
                         "name": "Shared",
                         "blockTextExpression": 'f"Size: {len(parameter)}"',
+                        "blockShape": "circle",
+                        "blockWidth": 180,
+                        "blockHeight": 90,
                     }
                 ],
                 "blockLibraries": [
@@ -122,9 +125,18 @@ def test_block_text_expression_is_loaded_and_inherited_from_common_block(tmp_pat
 
     plugin_configs = _parse_block_library_configs_from_paths([str(tmp_path)])
 
-    assert plugin_configs[0].blockLibraries[0].blockTypes[0].blockTextExpression == (
-        'f"Size: {len(parameter)}"'
+    block_type = plugin_configs[0].blockLibraries[0].blockTypes[0]
+    assert block_type.blockTextExpression == 'f"Size: {len(parameter)}"'
+    assert block_type.blockShape.value == "circle"
+    assert block_type.blockWidth == 180
+    assert block_type.blockHeight == 90
+
+    block = make_block(
+        {"parameter": {"type": "json", "value": [1, 2, 3]}}
     )
+    render_info = _BlockTextPlugin(plugin_configs[0]).get_block_render_information(block, "")
+    assert render_info.default_width == 180
+    assert render_info.default_height == 90
 
 
 def test_block_text_expression_must_resolve_to_a_string():

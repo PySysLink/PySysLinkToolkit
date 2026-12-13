@@ -3,7 +3,7 @@
 import abc
 from typing import Optional
 
-from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation
+from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryPluginConfig, BlockTypeConfig
@@ -40,7 +40,11 @@ class BlockLibraryPlugin(abc.ABC):
         render_information = BlockRenderInformation()
 
         block_type_config = self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
-        render_information.shape = block_type_config.blockShape
+        render_information.shape = block_type_config.blockShape or BlockShape.square
+        if block_type_config.blockWidth is not None:
+            render_information.default_width = block_type_config.blockWidth
+        if block_type_config.blockHeight is not None:
+            render_information.default_height = block_type_config.blockHeight
 
 
         # high_level_block.input_ports and .output_ports are originated from calls to this function, don't feedback

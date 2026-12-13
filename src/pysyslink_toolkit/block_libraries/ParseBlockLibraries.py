@@ -38,10 +38,12 @@ def _normalize_block_type(block_type_dict: dict) -> dict:
 
     block_type_dict["configurationValues"] = config_dict
 
-    # Extract render info
+    # Accept legacy shape configuration while preferring top-level fields.
     render_info = block_type_dict.pop("renderInformation", None)
-    if render_info and "blockShape" in render_info:
-        block_type_dict["blockShape"] = render_info["blockShape"]
+    if render_info:
+        for key in ("blockShape", "blockWidth", "blockHeight"):
+            if key not in block_type_dict and key in render_info:
+                block_type_dict[key] = render_info[key]
 
     return block_type_dict
 
@@ -185,6 +187,18 @@ def _solve_single_block_with_common(block: BlockTypeConfig, common_map: dict[str
             block.blockShape
             if block.blockShape is not None
             else base.blockShape
+        ),
+
+        blockWidth=(
+            block.blockWidth
+            if block.blockWidth is not None
+            else base.blockWidth
+        ),
+
+        blockHeight=(
+            block.blockHeight
+            if block.blockHeight is not None
+            else base.blockHeight
         ),
 
         blockText=(
@@ -332,6 +346,8 @@ def resolve_block_libraries(libraries: List[BlockLibraryConfig]) -> List[BlockLi
                 outputPortNumber=output_ports,
                 configurationValues=block.configurationValues,
                 blockShape=block.blockShape,
+                blockWidth=block.blockWidth,
+                blockHeight=block.blockHeight,
                 blockText=block.blockText,
                 blockTextExpression=block.blockTextExpression,
                 metadata=block.metadata.copy(),

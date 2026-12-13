@@ -19,8 +19,7 @@ blockLibraries:
             port_category: Inherited
             supported_port_types_for_inheritance: 
               - FullySupportedSignalValueType.Any
-        renderInformation:
-          blockShape: circle
+        blockShape: circle
         configurationValues:
           - name: PortIndex
             defaultValue: 0
@@ -38,8 +37,7 @@ blockLibraries:
             port_category: Inherited
             supported_port_types_for_inheritance: 
               - FullySupportedSignalValueType.Any
-        renderInformation:
-          blockShape: circle
+        blockShape: circle
         configurationValues:
           - name: PortIndex
             defaultValue: 0
