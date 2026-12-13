@@ -53,7 +53,29 @@ class BlockTypeConfig:
     commonBlock: str | None = None
     configurationValues: Dict[str, ConfigurationValue] = field(default_factory=dict)
     blockShape: BlockShape = BlockShape.square
+    blockText: str | None = None
+    blockTextExpression: str | None = None
     metadata: dict = field(default_factory=dict)
+
+    def get_block_text(self, configuration_values: Dict[str, Any], fallback: str) -> str:
+        print(f"Getting block text for configuration values: {configuration_values}")
+        print(f"Block text expression: {self.blockTextExpression}, Block text: {self.blockText}")
+        if self.blockTextExpression is not None:
+            try:
+                expression = ast.parse(self.blockTextExpression, mode="eval")
+                result = SafeEvaluator(dict(configuration_values)).visit(expression)
+            except Exception as error:
+                raise ValueError(
+                    f"Error evaluating block text expression '{self.blockTextExpression}': {error}"
+                ) from error
+
+            if not isinstance(result, str):
+                raise ValueError(
+                    f"Block text expression must resolve to a string, got {type(result).__name__}."
+                )
+            return result
+
+        return self.blockText if self.blockText is not None else fallback
 
     def get_port_number(self, configuration_values: Dict[str, any]) -> Tuple[int, int]:
         if self.inputPortNumber == "NullForCommonBlock" or self.outputPortNumber == "NullForCommonBlock":

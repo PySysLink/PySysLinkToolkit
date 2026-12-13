@@ -187,6 +187,18 @@ def _solve_single_block_with_common(block: BlockTypeConfig, common_map: dict[str
             else base.blockShape
         ),
 
+        blockText=(
+            block.blockText
+            if block.blockText is not None
+            else base.blockText
+        ),
+
+        blockTextExpression=(
+            block.blockTextExpression
+            if block.blockTextExpression is not None
+            else base.blockTextExpression
+        ),
+
         metadata=merged_metadata,
     )
 
@@ -320,6 +332,8 @@ def resolve_block_libraries(libraries: List[BlockLibraryConfig]) -> List[BlockLi
                 outputPortNumber=output_ports,
                 configurationValues=block.configurationValues,
                 blockShape=block.blockShape,
+                blockText=block.blockText,
+                blockTextExpression=block.blockTextExpression,
                 metadata=block.metadata.copy(),
             )
 

@@ -38,16 +38,21 @@ class BlockLibraryPlugin(abc.ABC):
 
     def _get_block_render_information(self, high_level_block: HighLevelBlock, pslk_path: str) -> BlockRenderInformation:
         render_information = BlockRenderInformation()
-        render_information.text = high_level_block.block_type
 
         block_type_config = self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
         render_information.shape = block_type_config.blockShape
+
 
         # high_level_block.input_ports and .output_ports are originated from calls to this function, don't feedback
         configuration_values = {
             param_name: high_level_block.properties[param_name]["value"]
             for param_name in high_level_block.properties.keys()
         }
+        render_information.text = block_type_config.get_block_text(
+            configuration_values,
+            high_level_block.block_type
+        )
+        print(f"Render info for block: {high_level_block.id}, text: {render_information.text}")
 
         # Determine port numbers from the YAML definition
         render_information.input_ports, render_information.output_ports = block_type_config.get_port_number(configuration_values)
