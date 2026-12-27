@@ -37,6 +37,8 @@ def _convert(value: Any, property_type: str) -> Tuple[str, Any]:
     if property_type in {"double", "float"}:
         return "double", float(value)
     if property_type == "int":
+        if isinstance(value, (float, np.floating)) and not float(value).is_integer():
+            raise ValueError("it is not an integer")
         return "int", int(value)
     if property_type == "bool":
         return "bool", _as_bool(value)

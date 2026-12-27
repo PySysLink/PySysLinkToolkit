@@ -13,6 +13,24 @@ from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
 _run_path_lock = threading.Lock()
 
 
+def load_parameter_environment(pslk_path: str, initialization_script_path: str | None) -> Dict[str, Any]:
+    """
+    Variables defined by the initialization script, that can be used on the properties of the blocks.
+
+    The path of the script can be relative to the pslk file.
+    """
+    if not initialization_script_path:
+        return {}
+    path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(pslk_path)), initialization_script_path))
+    if not os.path.isfile(path) or not path.endswith(".py"):
+        raise FileNotFoundError(f"Initialization script '{path}' not found or not a .py file.")
+    try:
+        with _run_path_lock:
+            return runpy.run_path(path, init_globals={})
+    except Exception as e:
+        raise RuntimeError(f"Initialization script {path} load failed: {e}") from e
+
+
 class Orientation(Enum):
     Horizontal = "Horizontal"
     Vertical = "Vertical"
@@ -297,29 +315,9 @@ class HighLevelSystem:
         if missing:
             raise ValueError(f"Missing fields in HighLevelSystem: {', '.join(missing)}, data type: {type(data)}, raw data: {json.dumps(data, indent=4)}")
 
-        initialization_python_script_path = data.get("initialization_python_script_path", None)
-
-
-        if initialization_python_script_path:
-            # Resolve to absolute path if not already absolute
-            if not os.path.isabs(initialization_python_script_path):
-                pslk_dir = os.path.dirname(os.path.abspath(reference_path_or_file))
-                initialization_python_script_path = os.path.normpath(
-                    os.path.join(pslk_dir, initialization_python_script_path)
-                )
-            if os.path.isfile(initialization_python_script_path) and initialization_python_script_path.endswith(".py"):
-                try:
-                    with _run_path_lock:
-                        parameter_environment_namespace = runpy.run_path(initialization_python_script_path, init_globals={})
-                except Exception as e:
-                    raise RuntimeError(f"Initialization script {initialization_python_script_path} load failed") from e
-            else:
-                raise FileNotFoundError(f"Initialization script '{initialization_python_script_path}' not found or not a .py file.")
-        else:
-            print(f"No initialization script provided.")
-            parameter_environment_namespace = dict()
-
-        
+        parameter_environment_namespace = load_parameter_environment(
+            reference_path_or_file, data["initialization_python_script_path"]
+        )
         return (HighLevelSystem.from_dict(data, parameter_environment_namespace), parameter_environment_namespace)
 
     def to_dict(self) -> Dict[str, Any]:

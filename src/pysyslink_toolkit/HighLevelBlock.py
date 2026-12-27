@@ -3,18 +3,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from pysyslink_toolkit.PortType import PortType
-
-_LITERAL_STRING_PROPERTY_TYPES = {
-    "string",
-    "code",
-    "multiline",
-    "expression",
-    "enum",
-    "file",
-    "directory",
-    "color",
-    "json",
-}
+from pysyslink_toolkit.PropertyExpressions import evaluate_property
 
 
 class HighLevelBlock:
@@ -80,25 +69,13 @@ class HighLevelBlock:
             ptype = entry.get("type")
             if not isinstance(ptype, str):
                 raise ValueError(f"Property type for '{key}' must be a string")
-            value = entry.get("value")
 
-            # Evaluate expressions when appropriate
-            if (
-                isinstance(value, str)
-                and ptype not in _LITERAL_STRING_PROPERTY_TYPES
-                and not ptype.startswith("enum(")
-                and not ptype.startswith("options(")
-            ):
-                try:
-                    evaluated = eval(
-                        value,
-                        parameter_environment_namespace,
-                        parameter_environment_namespace
-                    )
-                except Exception as e:
-                    raise ValueError(f"Error evaluating property '{key}' of type '{ptype}': {e}")
-            else:
-                evaluated = value
+            try:
+                evaluated = evaluate_property(entry, parameter_environment_namespace)
+            except Exception as e:
+                raise ValueError(
+                    f"Error evaluating property '{key}' of block '{label}', with value {entry['value']!r}: {e}"
+                ) from e
 
             parsed_props[key] = {**entry, "type": ptype, "value": evaluated}
 

@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List
 
 from pysyslink_toolkit.SubsystemRenderInformation import SubsystemRenderInformation
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
-from pysyslink_toolkit.HighLevelSystem import HighLevelSystem
+from pysyslink_toolkit.HighLevelSystem import HighLevelSystem, load_parameter_environment
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
@@ -188,7 +188,9 @@ def get_block_render_information(toolkit_config_path: str | None, block_data: Di
     block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
     system_json = load_yaml_file(pslk_path)
 
-    high_level_system, parameter_environment_dict = HighLevelSystem.from_dict_file(pslk_path, system_json)
+    parameter_environment_dict = load_parameter_environment(
+        pslk_path, system_json.get("initialization_python_script_path")
+    )
     
     block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
     print(f"Block data for render: {block_data}")
@@ -221,7 +223,9 @@ def get_subsystem_render_information(toolkit_config_path: str | None, subsystem_
     toolkit_config = parse_toolkit_config(toolkit_config_path)
     system_json = load_yaml_file(pslk_path)
 
-    high_level_system, parameter_environment_dict = HighLevelSystem.from_dict_file(pslk_path, system_json)
+    parameter_environment_dict = load_parameter_environment(
+        pslk_path, system_json.get("initialization_python_script_path")
+    )
     
     subsystem_render_info = _get_subsystem_render_information(toolkit_config, parameter_environment_dict, subsystem_data, pslk_path)
     return subsystem_render_info
@@ -233,9 +237,14 @@ def get_block_html(toolkit_config_path: str | None, block_data: Dict[str, Any], 
 
     system_json = load_yaml_file(pslk_path)
 
-    high_level_system, parameter_environment_dict = HighLevelSystem.from_dict_file(pslk_path, system_json)
+    parameter_environment_dict = load_parameter_environment(
+        pslk_path, system_json.get("initialization_python_script_path")
+    )
     
-    block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)    
+    try:
+        block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
+    except ValueError as e:
+        raise BlockHtmlError(str(e)) from e
     for plugin in block_library_plugins:
         try:
             return plugin.get_block_html(block, pslk_path)
