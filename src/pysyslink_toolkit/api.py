@@ -12,6 +12,7 @@ from pysyslink_toolkit.SubsystemRenderInformation import SubsystemRenderInformat
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.HighLevelSystem import HighLevelSystem
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
+from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
 from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlugin
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryConfig
@@ -220,6 +221,8 @@ def get_block_html(toolkit_config_path: str | None, block_data: Dict[str, Any], 
             return plugin.get_block_html(block, pslk_path)
         except NotImplementedError:
             continue
+        except BlockHtmlError:
+            raise
         except Exception as e:
             raise RuntimeError(f"Exception while getting block html: {e}")
     raise RuntimeError(f"No plugin could provide html for block: {block.block_type}")

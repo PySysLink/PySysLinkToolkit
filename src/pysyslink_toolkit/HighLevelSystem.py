@@ -4,9 +4,13 @@ from enum import Enum
 import json
 import os
 import runpy
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
+
+# runpy.run_path is not thread safe, and the editor server uses several threads
+_run_path_lock = threading.Lock()
 
 
 class Orientation(Enum):
@@ -305,7 +309,8 @@ class HighLevelSystem:
                 )
             if os.path.isfile(initialization_python_script_path) and initialization_python_script_path.endswith(".py"):
                 try:
-                    parameter_environment_namespace = runpy.run_path(initialization_python_script_path, init_globals={})
+                    with _run_path_lock:
+                        parameter_environment_namespace = runpy.run_path(initialization_python_script_path, init_globals={})
                 except Exception as e:
                     raise RuntimeError(f"Initialization script {initialization_python_script_path} load failed") from e
             else:

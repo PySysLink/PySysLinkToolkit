@@ -5,9 +5,13 @@
 		},
 		{
 			"path": ".."
+		},
+		{
+			"path": "../../PySysLinkBaseBundle"
 		}
 	],
 	"settings": {
-		"typescript.tsc.autoDetect": "off"
+		"typescript.tsc.autoDetect": "off",
+		"stm32cube-ide-clangd.path": "cube"
 	}
 }

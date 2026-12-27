@@ -11,6 +11,36 @@ blockLibraries:
           - name: InputPortNumber
             defaultValue: 1
             type: int
+          - name: PlotFormat
+            defaultValue: interactive
+            type: enum
+            metadata:
+              label: Plot format
+              description: Interactive plots can be zoomed. Static plots support everything in matplotlib
+              options:
+                - interactive
+                - static
+          - name: CustomPlot
+            defaultValue: false
+            type: bool
+            metadata:
+              label: Custom plot
+              description: Draw the plot with a matplotlib script
+          - name: PlotScript
+            defaultValue: |
+              # signals has one element for each input, with time, values and label.
+              # plt, np and the variables of the initialization script can also be used.
+              for signal in signals:
+                  plt.plot(signal.time, signal.values, label=signal.label)
+
+              if len(signals) > 1:
+                  plt.legend()
+            type: code
+            metadata:
+              label: Plot script
+              language: python
+              visibleWhen:
+                CustomPlot: true
         inputPortNumber: InputPortNumber
         inputPortTypes:
           all:

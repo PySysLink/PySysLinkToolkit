@@ -1,3 +1,4 @@
+from .BlockHtmlError import BlockHtmlError
 from .BlockRenderInformation import BlockRenderInformation
 from .HighLevelBlock import HighLevelBlock
 from .LowLevelBlockStructure import LowLevelBlockStructure

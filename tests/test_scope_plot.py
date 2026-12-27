@@ -1,0 +1,189 @@
+import json
+import re
+import time
+
+import pytest
+
+import pysyslink_toolkit
+from pysyslink_toolkit import BlockHtmlError
+from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths
+
+
+def scope_plugin():
+    return next(
+        plugin for plugin in load_block_library_plugins_from_paths([])
+        if plugin.block_library_plugin_config.pluginName == "scope_plugin"
+    )
+
+
+def default_script():
+    library = scope_plugin().block_library_plugin_config.blockLibraries[0]
+    return library.blockTypes[0].configurationValues["PlotScript"].defaultValue
+
+
+class Model:
+    def __init__(self, directory):
+        self.path = directory / "model.pslk"
+        self.output = directory / "output.json"
+        (directory / "options.yaml").write_text("SaveToJson: true\nOutputJsonFile: output.json\n")
+        self.config = str(directory / "toolkit.yaml")
+        (directory / "toolkit.yaml").write_text("plugin_paths: []\n")
+        (directory / "init.py").write_text("LIMIT = 1.5\n")
+        self.path.write_text(json.dumps({
+            "simulation_configuration": "options.yaml",
+            "initialization_python_script_path": "init.py",
+            "toolkit_configuration_path": "",
+            "blocks": [], "links": [], "subsystems": [],
+        }))
+        self.write_output([[0, 1, 2], [3, 4, 5]])
+
+    def write_output(self, inputs):
+        self.output.write_text(json.dumps({"Displays": {
+            "BasicCppBlock/scope" + (f"_{i}" if i else ""): {"times": list(range(len(values))), "values": values}
+            for i, values in enumerate(inputs)
+        }}))
+
+    def block(self, inputs=2, **properties):
+        types = {"PlotScript": "code", "PlotFormat": "enum", "CustomPlot": "bool"}
+        port = {"port_category": "Inherited", "inheritance_group": 0,
+                "supported_port_types_for_inheritance": ["FullySupportedSignalValueType.Any"]}
+        return {
+            "id": "scope", "label": "scope", "blockLibrary": "scope_library", "blockType": "scope",
+            "inputPorts": inputs, "outputPorts": 0, "inputPortTypes": [port] * inputs, "outputPortTypes": [],
+            "properties": {
+                "InputPortNumber": {"type": "int", "value": inputs},
+                **{name: {"type": types[name], "value": value} for name, value in properties.items()},
+            },
+        }
+
+    def html(self, script=None, plot_format="static", **arguments):
+        properties = {"PlotFormat": plot_format}
+        if script is not None:
+            properties.update(CustomPlot=True, PlotScript=script)
+        return pysyslink_toolkit.get_block_html(self.config, self.block(**arguments, **properties), str(self.path))
+
+
+@pytest.fixture
+def model(tmp_path):
+    return Model(tmp_path)
+
+
+def paths(html):
+    return re.findall(r'<path d="([^"]+)" clip-path', html)
+
+
+def test_default_script_draws_the_default_plot(model):
+    default = model.html()
+    assert len(paths(default)) == 2
+    assert paths(model.html(default_script())) == paths(default)
+    assert 'id="legend_1"' in default
+
+    single = model.html(inputs=1)
+    assert paths(model.html(default_script(), inputs=1)) == paths(single)
+    assert "legend_1" not in single
+
+
+def test_formats(model):
+    for script in (None, default_script()):
+        assert "mpld3" in model.html(script, "interactive")
+        static = model.html(script, "static")
+        assert static.startswith("<svg") and "mpld3" not in static
+
+
+def test_scopes_without_the_new_properties(model):
+    block = model.block()
+    assert "mpld3" in pysyslink_toolkit.get_block_html(model.config, block, str(model.path))
+
+    render = pysyslink_toolkit.get_block_render_information(model.config, block, str(model.path)).to_dict()
+    added = render["additional_properties"]
+    assert set(added) == {"PlotFormat", "CustomPlot", "PlotScript"}
+    assert added["CustomPlot"]["defaultValue"] is False
+    assert added["PlotScript"]["metadata"]["visibleWhen"] == {"CustomPlot": True}
+
+    complete = model.block(PlotFormat="static", CustomPlot=True, PlotScript="")
+    render = pysyslink_toolkit.get_block_render_information(model.config, complete, str(model.path)).to_dict()
+    assert render["additional_properties"] == {}
+
+
+def test_names_available_in_the_script(model):
+    (model.path.parent / "helper.py").write_text("NAME = 'from helper'\n")
+    model.html("""
+import os, helper
+assert helper.NAME == 'from helper'
+assert os.path.isfile('model.pslk')
+assert LIMIT == 1.5
+assert [s.label for s in signals] == ['Input 1', 'Input 2']
+assert isinstance(signals[1].values, np.ndarray)
+assert signals[1].values.tolist() == [3, 4, 5]
+assert signals[1].time.tolist() == [0.0, 1.0, 2.0]
+plt.plot([1])
+""")
+
+
+def test_signal_types(model):
+    model.write_output([[{"real": 1, "imag": 2}], [[[1, 2, 3], [4, 5, 6]]]])
+    model.html("""
+assert signals[0].values[0] == 1 + 2j
+assert signals[1].values.shape == (1, 2, 3)
+plt.plot([1])
+""")
+
+
+def test_several_figures(model):
+    assert model.html("plt.plot([1])\nplt.figure()\nplt.plot([2])").count("<svg") == 2
+
+
+@pytest.mark.parametrize("script", [
+    "plt.subplot(projection='3d').plot([1, 2], [1, 2], [1, 2])",
+    "plt.subplot(projection='polar').plot([1, 2], [1, 2])",
+])
+def test_static_plot_if_it_cannot_be_interactive(model, script):
+    html = model.html(script, "interactive")
+    assert "cannot be interactive" in html and "<svg" in html and "mpld3" not in html
+
+
+@pytest.mark.parametrize("script, message", [
+    ("x = 1\n\nplt.plot(missing)", "Line 3: NameError: name 'missing' is not defined\n    plt.plot(missing)"),
+    ("def f():\n    raise ValueError('bad')\nf()", "Line 2: ValueError: bad\n    raise ValueError('bad')"),
+    ("plt.plot([1, 2], [1])", "Line 1: ValueError: x and y must have same first dimension"),
+    ("x = 1\nplt.plot(", "Line 2: SyntaxError: '(' was never closed"),
+    ("import sys\nsys.exit(3)", "Line 2: SystemExit: 3"),
+    ("x = 1", "did not draw anything"),
+    ("", "did not draw anything"),
+])
+def test_errors(model, script, message):
+    with pytest.raises(BlockHtmlError) as error:
+        model.html(script)
+    assert message in str(error.value)
+    assert "Traceback" not in str(error.value)
+
+
+def test_crash_of_the_process(model):
+    with pytest.raises(BlockHtmlError, match="process that draws the plot failed"):
+        model.html("import os\nos._exit(1)")
+
+
+def test_endless_loop_is_stopped(model):
+    start = time.monotonic()
+    with pytest.raises(BlockHtmlError, match="did not finish in 5 seconds"):
+        model.html("while True:\n    pass")
+    assert time.monotonic() - start < 12
+
+
+def test_printing_does_not_disturb(model, capfd):
+    assert model.html("print('hello')\nplt.plot([1])\nplt.show()").startswith("<svg")
+    assert "Output of the plot script: hello" in capfd.readouterr().out
+
+
+def test_without_data(model):
+    model.write_output([])
+    assert "Run the simulation" in model.html(default_script())
+    model.output.unlink()
+    assert "not found" in model.html(default_script())
+
+
+def test_default_plots_do_not_accumulate(model):
+    from matplotlib import pyplot
+    before = pyplot.get_fignums()
+    model.html(plot_format="interactive")
+    assert pyplot.get_fignums() == before
