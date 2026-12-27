@@ -15,6 +15,10 @@ from typing import List, Optional, Union
 
 from pysyslink_toolkit.PortType import FullySupportedSignalValueType, PortCategory, PortType, PortTypeConfig
 from pysyslink_toolkit.block_libraries.SafeEvaluator import SafeEvaluator
+from pysyslink_toolkit.logs import get_logger
+
+ports_log = get_logger("ports")
+render_log = get_logger("render")
 
 @dataclass
 class ConfigurationValue:
@@ -60,8 +64,8 @@ class BlockTypeConfig:
     metadata: dict = field(default_factory=dict)
 
     def get_block_text(self, configuration_values: Dict[str, Any], fallback: str) -> str:
-        print(f"Getting block text for configuration values: {configuration_values}")
-        print(f"Block text expression: {self.blockTextExpression}, Block text: {self.blockText}")
+        render_log.debug("Getting block text for configuration values: %s", configuration_values)
+        render_log.debug("Block text expression: %s, Block text: %s", self.blockTextExpression, self.blockText)
         if self.blockTextExpression is not None:
             try:
                 expression = ast.parse(self.blockTextExpression, mode="eval")
@@ -269,7 +273,7 @@ class BlockTypeConfig:
                 f"Missing port type definitions for ports: {unresolved}"
             )
 
-        print(f"Resolved port types for configs {configs}: {result}")
+        ports_log.debug("Resolved port types for configs %s: %s", configs, result)
         return result
 
     def _parse_port_type_range(
@@ -300,7 +304,7 @@ class BlockTypeConfig:
         """
 
         category = PortCategory(self._resolve_string(cfg.port_category, configuration_values))
-        print(f"Supported port types for inheritance config: {cfg.supported_port_types_for_inheritance}")
+        ports_log.debug("Supported port types for inheritance config: %s", cfg.supported_port_types_for_inheritance)
 
         return PortType(
             port_category=category,
@@ -398,7 +402,7 @@ class BlockTypeConfig:
         )
 
     def _resolve_labels(self, cfg: PortLabelConfig, expected_count, configuration_values):
-        print(f"Calling resolve labels with config {cfg}, configuration values {configuration_values}")
+        ports_log.debug("Calling resolve labels with config %s, configuration values %s", cfg, configuration_values)
         variables = dict(configuration_values)
         variables["PortCount"] = expected_count
 
@@ -441,7 +445,7 @@ class BlockTypeConfig:
                     f"Label {i} must be a string or None, got {type(x).__name__}."
                 )
 
-        print(f"Result of resolve labels is: {result}")
+        ports_log.debug("Result of resolve labels is: %s", result)
         return result
 
 @dataclass

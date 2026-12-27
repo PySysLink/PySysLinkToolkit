@@ -2,6 +2,17 @@
 Python library to compile pslk files to PySysLinkBase simulable yaml files using templates, and to manage PySysLinkBase simulations
 
 
+## Log messages
+`pysyslink compile` and `pysyslink run` write their messages to the standard error, together with the ones of the simulation engine, so they can be redirected with `2> log.txt`. By default they only show errors and warnings:
+
+- `--log-level silent`, `error` or `warning`: less messages, or the default ones.
+- `--verbose ports,solver,plugin/fmu`: also the debug messages of these topics, of the toolkit, the engine or its plugins. A component, like `toolkit` or `engine`, selects all its topics.
+- `--extra-verbose`: all the messages.
+
+`pysyslink --list-log-topics` shows the topics.
+
+In a Python plugin, use `pysyslink_toolkit.logs.get_logger("compile")`, that returns a logger of the `logging` module, with one of the topics of the toolkit.
+
 ## Toolkit configuration file
 Lists the folders where the plugins are searched, in `plugin_paths`. All relative paths on this file are relative to the file itself, not to the working directory:
 

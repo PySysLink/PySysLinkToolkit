@@ -3,6 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Literal
+from pysyslink_toolkit.logs import get_logger
+
+log = get_logger("ports")
 
 class FullySupportedSignalValueType(Enum):
     Int = "int"
@@ -86,7 +89,7 @@ class PortType:
         elif self.port_category == PortCategory.inherited: 
             base["supported_port_types_for_inheritance"] = [x.to_dict() if isinstance(x, PortType) else x for x in self.supported_port_types_for_inheritance] if self.supported_port_types_for_inheritance else None
         
-        print(f"PortType to_dict output: {base}")
+        log.debug("PortType to_dict output: %s", base)
         return base
     
     @classmethod

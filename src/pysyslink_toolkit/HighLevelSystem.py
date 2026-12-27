@@ -8,6 +8,9 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
+from pysyslink_toolkit.logs import get_logger
+
+ports_log = get_logger("ports")
 
 # runpy.run_path is not thread safe, and the editor server uses several threads
 _run_path_lock = threading.Lock()
@@ -607,7 +610,7 @@ class HighLevelSystem:
 
             # must match at least one allowed template
             for allowed in dst.supported_port_types_for_inheritance:
-                print(f"Checking if {src} can be inherited for {dst} against allowed template {allowed}")
+                ports_log.debug("Checking if %s can be inherited for %s against allowed template %s", src, dst, allowed)
                 if allowed == "FullySupportedSignalValueType.Any":
                     if src.port_category == PortCategory.fully_supported_signal_value:
                         return True

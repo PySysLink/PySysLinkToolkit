@@ -8,6 +8,9 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 from pysyslink_toolkit.TextFileManager import load_yaml_file
+from pysyslink_toolkit.logs import get_logger
+
+log = get_logger("libraries")
 
 DEFAULT_BLOCK_PALETTE_PATH = os.path.join(os.path.dirname(__file__), "default_block_palette.yaml")
 UNCATEGORIZED_NAME = "Uncategorized"
@@ -119,7 +122,7 @@ def organize_block_palette(config: BlockPaletteConfig, available_blocks: List[Bl
         blocks = []
         for reference in category.blocks:
             if reference not in available_set:
-                print(f"Block '{reference}' of palette category '{category.name}' is not available, skipping it")
+                log.debug("Block '%s' of palette category '%s' is not available, skipping it", reference, category.name)
                 continue
             categorized.add(reference)
             blocks.append({

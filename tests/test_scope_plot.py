@@ -170,9 +170,10 @@ def test_endless_loop_is_stopped(model):
     assert time.monotonic() - start < 12
 
 
-def test_printing_does_not_disturb(model, capfd):
+def test_printing_does_not_disturb(model, caplog):
+    caplog.set_level("DEBUG", logger="pysyslink.toolkit.render")
     assert model.html("print('hello')\nplt.plot([1])\nplt.show()").startswith("<svg")
-    assert "Output of the plot script: hello" in capfd.readouterr().out
+    assert "Output of the plot script: hello" in caplog.text
 
 
 def test_without_data(model):

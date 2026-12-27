@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -136,14 +137,14 @@ def test_block_html(tmp_path):
         api.get_block_html(config_path, dummy("a", Value=("double", "missing")), str(path))
 
 
-def run_cli(tmp_path, command, simulator):
+def run_cli(tmp_path, command, simulator, *arguments):
     """Runs the command line interface with a script instead of the simulator"""
     path = tmp_path / "bin" / "PySysLinkBase"
     path.parent.mkdir(exist_ok=True)
     path.write_text(f"#!/bin/sh\n{simulator}\n")
     path.chmod(0o755)
     return subprocess.run(
-        [sys.executable, "-m", "pysyslink_toolkit.cli", command, "system.pslk"], cwd=tmp_path, capture_output=True, text=True,
+        [sys.executable, "-m", "pysyslink_toolkit.cli", command, *arguments, "system.pslk"], cwd=tmp_path, capture_output=True, text=True,
         env={**os.environ, "PATH": f"{path.parent}{os.pathsep}{os.environ['PATH']}"},
     )
 
@@ -156,7 +157,36 @@ def test_command_line(tmp_path):
 
     result = run_cli(tmp_path, "run", 'echo "$@"')
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / "stdout.txt").read_text().split() == ["--verbose", str(low_level_path), str(tmp_path / "options.yaml")]
+    assert result.stderr == ""
+    assert result.stdout.split() == ["--log-level", "warning", str(low_level_path), str(tmp_path / "options.yaml")]
+    assert not (tmp_path / "stdout.txt").exists()
+
+
+@pytest.mark.parametrize("arguments, engine_arguments, topics", [
+    (["--log-level", "error"], ["--log-level", "error"], set()),
+    (["--verbose", "compile"], [], {"compile"}),
+    (["--verbose", "toolkit/libraries,solver,plugin/cpp"], ["--verbose", "solver,plugin/cpp"], {"libraries"}),
+    (["--verbose", "engine"], ["--verbose", "engine"], set()),
+    (["--extra-verbose"], ["--extra-verbose"], {"config", "libraries", "compile", "run"})])
+def test_log_arguments(tmp_path, arguments, engine_arguments, topics):
+    write_system(tmp_path, create_system([dummy("a")], []))
+    result = run_cli(tmp_path, "run", 'echo "$@"', *arguments)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split()[:-2] == engine_arguments
+    assert set(re.findall(r"^\d\d:\d\d:\d\d\.\d{3} DEBUG \[toolkit/([\w-]+)\] ", result.stderr, re.MULTILINE)) == topics
+
+
+def test_wrong_log_arguments(tmp_path):
+    write_system(tmp_path, create_system([dummy("a")], []))
+    assert run_cli(tmp_path, "run", "exit 0", "--verbose").returncode != 0
+    assert run_cli(tmp_path, "run", "exit 0", "--extra-verbose", "--verbose", "ports").returncode != 0
+
+
+def test_silent(tmp_path):
+    write_system(tmp_path, create_system([dummy("a", Value=("double", "missing"))], []))
+    for command in ("compile", "run"):
+        result = run_cli(tmp_path, command, "exit 0", "--log-level", "silent")
+        assert (result.returncode, result.stdout, result.stderr) == (1, "", "")
 
 
 def test_command_line_errors(tmp_path):
@@ -164,7 +194,10 @@ def test_command_line_errors(tmp_path):
     result = run_cli(tmp_path, "run", "echo 'the simulation failed' >&2; exit 1")
     assert result.returncode != 0
     assert "the simulation failed" in result.stderr
+    assert "ERROR [toolkit/run] The simulation failed, PySysLinkBase ended with exit code 1" in result.stderr
 
     write_system(tmp_path, create_system([dummy("a", Value=("double", "missing"))], []))
     for command in ("compile", "run"):
-        assert run_cli(tmp_path, command, "exit 0").returncode != 0
+        result = run_cli(tmp_path, command, "exit 0")
+        assert result.returncode != 0
+        assert result.stderr.count("ERROR") == 1 and "missing" in result.stderr

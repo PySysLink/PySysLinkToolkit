@@ -6,6 +6,11 @@ from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBloc
 from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlugin
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryPluginConfig
 from pysyslink_toolkit.block_libraries.PropertyConversion import convert_property
+from pysyslink_toolkit.logs import get_logger
+
+compile_log = get_logger("compile")
+properties_log = get_logger("properties")
+ports_log = get_logger("ports")
 
 
 class CoreBlockLibraryPlugin(BlockLibraryPlugin):
@@ -20,8 +25,8 @@ class CoreBlockLibraryPlugin(BlockLibraryPlugin):
 
         parameter_types = block_type.get_parameter_types({param_name: prop["value"] for param_name, prop in properties.items()})
 
-        print(f"block_type: {block_type}")
-        print(f"parameter_types: {parameter_types}")
+        properties_log.debug("block_type: %s", block_type)
+        properties_log.debug("parameter_types: %s", parameter_types)
 
         converted = {}
         for key, prop in properties.items():
@@ -30,7 +35,7 @@ class CoreBlockLibraryPlugin(BlockLibraryPlugin):
             if parameter_type is None:
                 raise ValueError(f"Property {key} not defined in block type {block_type_name} of library {block_library_name}")
             
-            print(f"Converting property {key} with value {value} of type {type(value)} to expected type {parameter_type}")
+            properties_log.debug("Converting property %s with value %s of type %s to expected type %s", key, value, type(value), parameter_type)
             low_level_name, low_level_value = convert_property(key, parameter_type, value)
             converted[low_level_name] = low_level_value
         return converted
@@ -48,8 +53,8 @@ class CoreBlockLibraryPlugin(BlockLibraryPlugin):
         )
         # Create a LowLevelBlock with the same attributes as the high-level block
 
-        print(f"Compiling block {high_level_block.id} of type {high_level_block.block_type}")
-        print(f"Output port types: {high_level_block.output_port_types}, to string: {[output_port_type.to_string() for output_port_type in high_level_block.output_port_types]}")
+        compile_log.debug("Compiling block %s of type %s", high_level_block.id, high_level_block.block_type)
+        ports_log.debug("Output port types of block %s: %s", high_level_block.id, high_level_block.output_port_types)
 
         low_level_block = LowLevelBlock(
             id=high_level_block.id,

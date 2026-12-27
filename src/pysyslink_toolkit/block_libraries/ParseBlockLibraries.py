@@ -24,6 +24,9 @@ from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import (
 from pysyslink_toolkit.BlockRenderInformation import BlockShape
 from pysyslink_toolkit.block_libraries.CoreBlockLibraryPlugin import CoreBlockLibraryPlugin
 from pysyslink_toolkit.toolkit_config.ParseToolkitConfig import parse_toolkit_config
+from pysyslink_toolkit.logs import get_logger
+
+log = get_logger("libraries")
 
 
 # Options of the property editor that can be written next to the type of a configuration value, or in its metadata
@@ -236,7 +239,7 @@ def _parse_block_library_configs_from_paths(paths: List[str]) -> List[BlockLibra
     seen_yaml_paths: set[str] = set()
 
     for path in paths:
-        print("GLOBBING PATH:", path, flush=True)
+        log.debug("Looking for plugins in %s", path)
         for file_path in glob.glob(
             os.path.join(path, "**", "*.pslkblp.yaml"), recursive=True
         ):
@@ -304,12 +307,12 @@ def load_block_library_plugins_from_paths(paths: List[str]) -> list[BlockLibrary
             module_name = py_path.stem # py_path.stem is correct, it returns the module name
             try: 
                 plugins.append(load_high_level_plugin_from_file(py_path, module_name, plugin_config))
-                print(f"Loaded plugin: {plugin_config.pluginName} from {py_path}")
+                log.debug("Loaded plugin: %s from %s", plugin_config.pluginName, py_path)
             except ImportError as e:
-                print("Error loading plugin: {}".format(e.msg))
+                log.warning("The plugin %s could not be loaded from %s, its blocks are not available: %s", plugin_config.pluginName, py_path, e.msg)
         elif plugin_config.pluginType == BlockLibraryPluginType.CoreBlockLibrary:
             plugins.append(CoreBlockLibraryPlugin(plugin_config))
-            print(f"Loaded core plugin: {plugin_config.pluginName} from {plugin_config.yaml_filename}")
+            log.debug("Loaded core plugin: %s from %s", plugin_config.pluginName, plugin_config.yaml_filename)
 
             
     return plugins

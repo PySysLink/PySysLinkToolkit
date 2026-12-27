@@ -23,6 +23,14 @@ from pysyslink_toolkit.simulate_system import simulate_system
 from pysyslink_toolkit.TextFileManager import load_yaml_file
 from pysyslink_toolkit.subsystems.SubsystemRenderInfoManager import _get_subsystem_render_information
 from pysyslink_toolkit.toolkit_config.ParseToolkitConfig import parse_toolkit_config
+from pysyslink_toolkit.logs import get_logger
+
+compile_log = get_logger("compile")
+render_log = get_logger("render")
+run_log = get_logger("run")
+
+class CompilationError(RuntimeError):
+    """The model could not be compiled. The reason is already in the log."""
 
 def compile_system(toolkit_config_path: str, pslk_path: str, output_yaml_path: str) -> str:
     """
@@ -33,8 +41,8 @@ def compile_system(toolkit_config_path: str, pslk_path: str, output_yaml_path: s
         compile_pslk_to_yaml(pslk_path, toolkit_config_path, output_yaml_path)
         return 'success'
     except Exception as e:
-        print(f"Compilation failed: {e}")
-        print(traceback.format_exc())
+        compile_log.error("Compilation failed: %s", e)
+        compile_log.debug("Details of the error:", exc_info=True)
         return 'failure: {}'.format(traceback.format_exc())
 
 async def run_simulation(toolkit_config_path: str | None, low_level_system: str, sim_options: str, 
@@ -46,26 +54,25 @@ async def run_simulation(toolkit_config_path: str | None, low_level_system: str,
     # For now, just return a dummy result.
 
 
-    print("Calling simulation")
+    run_log.debug("Calling simulation")
     result = await simulate_system(
         system_yaml_path=low_level_system,
         sim_options_yaml_path=sim_options,
         display_callback=display_callback
     )
-    print("Simulation done")
-
+    run_log.debug("Simulation done")
 
     return result
 
 async def compile_and_run_simulation(toolkit_config_path: str, pslk_path: str, low_level_system_yaml_path: str, sim_config_path: str) -> dict:
-    print("pslkPath on run_simulation: {}".format(pslk_path))
+    run_log.debug("Model to simulate: %s", pslk_path)
     pslk_base, pslk_ext = os.path.splitext(pslk_path)
     if pslk_ext.lower() == ".pslk":
         default_low_level = pslk_base + "_low_level_system.yaml"
     else:
         default_low_level = pslk_path + "_low_level_system.yaml"
 
-    print(f"Low-level system YAML path: {low_level_system_yaml_path}")
+    run_log.debug("Low-level system YAML path: %s", low_level_system_yaml_path)
 
     # Compile high-level to low-level YAML
     result = compile_system(
@@ -73,10 +80,9 @@ async def compile_and_run_simulation(toolkit_config_path: str, pslk_path: str, l
         pslk_path,
         low_level_system_yaml_path
     )
-    print(f"Compilation result: {result}")
 
     if result != 'success':
-        raise RuntimeError(f"Compilation failed with message: {result}")
+        raise CompilationError(f"Compilation failed with message: {result}")
 
 
     result = await run_simulation(
@@ -193,8 +199,8 @@ def get_block_render_information(toolkit_config_path: str | None, block_data: Di
     )
     
     block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
-    print(f"Block data for render: {block_data}")
-    print(f"Looking for render info on block: {block.block_library}, {block.block_type}, {block.label}")
+    render_log.debug("Block data for render: %s", block_data)
+    render_log.debug("Looking for render info on block: %s, %s, %s", block.block_library, block.block_type, block.label)
     return _get_render_information_for_block(block, pslk_path, block_library_plugins)
 
 def _get_render_information_for_block(
@@ -204,13 +210,13 @@ def _get_render_information_for_block(
 ) -> BlockRenderInformation:
     for plugin in block_library_plugins:
         try:
-            print(f"Testing plugin {plugin.block_library_plugin_config.pluginName}")
+            render_log.debug("Testing plugin %s", plugin.block_library_plugin_config.pluginName)
             render_info = plugin.get_block_render_information(block, pslk_path)
             if len(render_info.additional_properties) > 0:
-                print(f"Plugin {plugin.block_library_plugin_config.pluginName} returned additional properties: {render_info.additional_properties}")
+                render_log.debug("Plugin %s returned additional properties: %s", plugin.block_library_plugin_config.pluginName, render_info.additional_properties)
             return render_info
         except NotImplementedError as e:
-            print(f"Not implemented error happened: {e}")
+            render_log.debug("Not implemented error happened: %s", e)
             continue
         except Exception as e:
             raise RuntimeError(f"Exception while getting block render information: {e}")

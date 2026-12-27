@@ -1,74 +1,38 @@
-import faulthandler
-import re
 import subprocess
-
+import sys
 from pathlib import Path
-import json
-import time
-import yaml
-from typing import Callable, Any    
-import os
+from typing import Callable
 
+from pysyslink_toolkit.logs import get_log_options, get_logger
+
+log = get_logger("run")
+
+
+class SimulationError(RuntimeError):
+    """The simulation engine failed. The reason is in its own messages."""
 
 
 async def simulate_system(
     system_yaml_path: str,
     sim_options_yaml_path: str,
     display_callback: Callable = None
-) -> dict:
+) -> str:
     """
-    Simulate a system using PySysLinkBase Python bindings.
+    Simulate a system with the PySysLinkBase command, that writes directly to the standard output and error of this process.
 
     Args:
         system_yaml_path: Path to the system YAML file.
         sim_options_yaml_path: Path to the simulation options YAML file.
         display_callback: Function called as display is updated: (block_id, time, value).
-
-    Returns:
-        The simulation output object.
     """
+    command = ["PySysLinkBase", *get_log_options().get_engine_arguments(), str(system_yaml_path), str(sim_options_yaml_path)]
+    log.debug("Command: %s", command)
 
-    root_path = Path(system_yaml_path).parent
-    
-    cmd = ["PySysLinkBase", "--verbose"]
-
-    # if verbose:
-    #     cmd.append("--verbose")
-
-    cmd.extend([system_yaml_path, sim_options_yaml_path])
-
-    result = subprocess.run(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        cwd=root_path
-    )
-
-    with open(root_path / "stdout.txt", "w") as f:
-        f.write(result.stdout)
-    with open(root_path / "stderr.txt", "w") as f:
-        f.write(result.stderr)
-
-    if result.returncode != 0:
-        
-        raise RuntimeError(
-            "PySysLinkBase failed\n"
-            f"STDOUT:\n{result.stdout}\n"
-            f"STDERR:\n{result.stderr}"
-        )
-    
+    # What was printed until now has to be before the output of the simulation
+    sys.stdout.flush()
+    sys.stderr.flush()
+    return_code = subprocess.run(command, cwd=Path(system_yaml_path).parent).returncode
+    if return_code != 0:
+        reason = f"signal {-return_code}" if return_code < 0 else f"exit code {return_code}"
+        raise SimulationError(f"The simulation failed, PySysLinkBase ended with {reason}")
     return "Done"
-       # Save output to YAML
-    # with open(output_filename, "r") as f:
-    #     signals = json.load(f)
-    #     # for signal_group in signals:
-    #     #     for signal in signals[signal_group]:
-    #     #         print("--------")
-    #     #         print(signal_group)
-    #     #         print(signal)
-    #     #         print(signals[signal_group][signal])
-    #     return signals
-    
-    # return result.stdout
-    

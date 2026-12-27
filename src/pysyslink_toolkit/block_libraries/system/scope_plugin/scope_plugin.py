@@ -13,6 +13,9 @@ from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBloc
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 
 from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_html import figure_to_html
+from pysyslink_toolkit.logs import get_logger
+
+log = get_logger("render")
 
 
 class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):   
@@ -114,7 +117,7 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
                 result = json.load(f)
 
         if process.stdout:
-            print(f"Output of the plot script: {process.stdout}")
+            log.debug("Output of the plot script: %s", process.stdout)
         if "error" in result:
             raise BlockHtmlError(result["error"])
         return result["html"]
