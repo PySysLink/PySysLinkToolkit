@@ -97,23 +97,22 @@ def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str, output_yaml_p
 
             tgt_map = port_maps.get(tgt_id, {})
             tgt_ll = tgt_map.get(("input", tgt_port))
-            if not tgt_ll:
+            if tgt_ll is None:
                 raise RuntimeError(
                     f"Cannot resolve target of link '{link.id}' (segment {segment_id}): "
                     f"{tgt_id}:{tgt_port} not found in port map"
                 )
 
-            tgt_block_id, tgt_port_idx = tgt_ll
-
-            ll_link = LowLevelLink(
-                id=f"{link.id}_{segment_id}",  # ensure uniqueness
-                name=f"{link.id}_{segment_id}",
-                source_block_id=src_block_id,
-                source_port_idx=src_port_idx,
-                destination_block_id=tgt_block_id,
-                destination_port_idx=tgt_port_idx,
-            )
-            all_links.append(ll_link)
+            for i, (tgt_block_id, tgt_port_idx) in enumerate(tgt_ll if isinstance(tgt_ll, list) else [tgt_ll]):
+                link_id = f"{link.id}_{segment_id}" + (f"_{i}" if i > 0 else "")  # ensure uniqueness
+                all_links.append(LowLevelLink(
+                    id=link_id,
+                    name=link_id,
+                    source_block_id=src_block_id,
+                    source_port_idx=src_port_idx,
+                    destination_block_id=tgt_block_id,
+                    destination_port_idx=tgt_port_idx,
+                ))
 
     # Prepare YAML output with formatted properties
     output = {

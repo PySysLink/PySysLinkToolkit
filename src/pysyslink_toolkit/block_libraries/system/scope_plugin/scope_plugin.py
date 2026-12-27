@@ -9,7 +9,6 @@ from matplotlib.figure import Figure
 import yaml
 import pysyslink_toolkit
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
-from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBlockStructure
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 
@@ -41,17 +40,6 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             port_map[("input", input_port_idx)] = (display_id, 0)
 
         return LowLevelBlockStructure(blocks, [], port_map)
-
-    def _get_block_render_information(self, high_level_block: HighLevelBlock, pslk_path: str) -> BlockRenderInformation:
-        render_information = super()._get_block_render_information(high_level_block, pslk_path)
-        # Scopes created before these properties existed get them from here
-        block_type_config = self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
-        render_information.additional_properties = {
-            name: value
-            for name, value in block_type_config.configurationValues.items()
-            if name not in high_level_block.properties
-        }
-        return render_information
 
     def _get_block_html(self, high_level_block, pslk_path):
         with open(pslk_path, "r") as f:

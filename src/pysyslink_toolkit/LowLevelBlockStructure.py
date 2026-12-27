@@ -60,11 +60,12 @@ class LowLevelBlockStructure:
         self,
         blocks: List[LowLevelBlock],
         links: List[LowLevelLink],
-        port_map: Dict[Tuple[str, int], Tuple[str, int]],
+        port_map: Dict[Tuple[str, int], Tuple[str, int] | List[Tuple[str, int]]],
     ):
         """
         port_map: maps (high_level_port_type, port_index) -> (low_level_block_id, low_level_port_index)
         Example: {("input", 0): ("sum1", 1), ("output", 0): ("display1", 0)}
+        An input can go to several low level ports, with a list: {("input", 0): [("sum1", 1), ("gain1", 0)]}
         """
         self.blocks = blocks
         self.links = links
@@ -75,7 +76,11 @@ class LowLevelBlockStructure:
             "Blocks": [block.to_dict() for block in self.blocks],
             "Links": [link.to_dict() for link in self.links],
             "PortMap": {
-                f"{ptype}_{pidx}": {"block_id": bid, "port_idx": lidx}
-                for (ptype, pidx), (bid, lidx) in self.port_map.items()
+                f"{ptype}_{pidx}": (
+                    [{"block_id": bid, "port_idx": lidx} for bid, lidx in port]
+                    if isinstance(port, list)
+                    else {"block_id": port[0], "port_idx": port[1]}
+                )
+                for (ptype, pidx), port in self.port_map.items()
             },
         }

@@ -304,8 +304,10 @@ class BlockTypeConfig:
 
         return PortType(
             port_category=category,
-            signal_value_type=self._resolve_signal_value_type(
-                cfg.signal_value_type, configuration_values
+            signal_value_type=(
+                self._evaluate_signal_value_type(cfg.signal_value_type_expression, configuration_values)
+                if cfg.signal_value_type_expression is not None
+                else self._resolve_signal_value_type(cfg.signal_value_type, configuration_values)
             ),
             enumeration_name=self._resolve_string(
                 cfg.enumeration_name, configuration_values
@@ -341,6 +343,13 @@ class BlockTypeConfig:
 
         return FullySupportedSignalValueType(resolved)
 
+    def _evaluate_signal_value_type(self, expression: str, configuration_values: Dict[str, Any]) -> FullySupportedSignalValueType:
+        try:
+            result = SafeEvaluator(dict(configuration_values)).visit(ast.parse(expression, mode="eval"))
+            return FullySupportedSignalValueType(result)
+        except Exception as e:
+            raise ValueError(f"Error evaluating port type expression '{expression}': {e}") from e
+
     def _resolve_string(self, value: str | None, configuration_values: Dict[str, Any]) -> str | None:
         if value is None:
             return None
@@ -360,6 +369,17 @@ class BlockTypeConfig:
             resolved_type = self._resolve_string(config_value.type, configuration_values)
             parameter_types[param_name] = resolved_type
         return parameter_types
+
+    def get_inherited_data_type(self, input_port_types: List[PortType], output_port_types: List[PortType]) -> str | None:
+        """Type of the first port whose type is the DataType property, or None if it is not known yet."""
+        for configs, port_types in ((self.inputPortTypes, input_port_types), (self.outputPortTypes, output_port_types)):
+            for index, port_type in enumerate(port_types):
+                config = next((configs[key] for key in (index, str(index), "all", "others") if key in configs), None)
+                if config is None or config.signal_value_type != "DataType":
+                    continue
+                if port_type.port_category == PortCategory.fully_supported_signal_value and port_type.signal_value_type is not None:
+                    return port_type.signal_value_type.value
+        return None
 
     def get_port_labels(self, configuration_values):
         input_count, output_count = self.get_port_number(configuration_values)

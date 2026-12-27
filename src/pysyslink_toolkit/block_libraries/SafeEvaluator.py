@@ -18,6 +18,18 @@ class SafeEvaluator(ast.NodeVisitor):
         self.unary_ops = {
             ast.UAdd: operator.pos,
             ast.USub: operator.neg,
+            ast.Not: operator.not_,
+        }
+
+        self.comparisons = {
+            ast.Eq: operator.eq,
+            ast.NotEq: operator.ne,
+            ast.Lt: operator.lt,
+            ast.LtE: operator.le,
+            ast.Gt: operator.gt,
+            ast.GtE: operator.ge,
+            ast.In: lambda x, y: x in y,
+            ast.NotIn: lambda x, y: x not in y,
         }
 
         # Supported functions
@@ -64,6 +76,33 @@ class SafeEvaluator(ast.NodeVisitor):
             raise ValueError(f"Unsupported unary operator: {op_type}")
 
         return self.unary_ops[op_type](operand)
+
+    def visit_IfExp(self, node):
+        return self.visit(node.body if self.visit(node.test) else node.orelse)
+
+    def visit_Compare(self, node):
+        left = self.visit(node.left)
+        for op, comparator in zip(node.ops, node.comparators):
+            right = self.visit(comparator)
+            if type(op) not in self.comparisons:
+                raise ValueError(f"Unsupported comparison: {type(op)}")
+            if not self.comparisons[type(op)](left, right):
+                return False
+            left = right
+        return True
+
+    def visit_BoolOp(self, node):
+        is_and = isinstance(node.op, ast.And)
+        for value in node.values:
+            result = self.visit(value)
+            if bool(result) != is_and:
+                break
+        return result
+
+    def visit_List(self, node):
+        return [self.visit(element) for element in node.elts]
+
+    visit_Tuple = visit_List
 
     def visit_Call(self, node):
         if not isinstance(node.func, ast.Name):

@@ -1,6 +1,7 @@
 
 
 import abc
+import copy
 from typing import Optional
 
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
@@ -19,22 +20,54 @@ class BlockLibraryPlugin(abc.ABC):
         if block_library == None:
             print(f"Block libraries available: {self.block_library_plugin_config.blockLibraries}")
             raise NotImplementedError(f"Block library {block_library_name} not in plugin {self.block_library_plugin_config.pluginName}")
-        block_type = next(filter(lambda block_type: block_type.name == block_type_name, block_library.blockTypes))
+        block_type = next(filter(lambda block_type: block_type.name == block_type_name, block_library.blockTypes), None)
         if block_type == None:
             raise NotImplementedError(f"Block type {block_type_name} not found on library {block_library.name} in plugin {self.block_library_plugin_config.pluginName}")
         return block_type
 
+    def _add_missing_properties(self, high_level_block: HighLevelBlock) -> HighLevelBlock:
+        """
+        The block with the default values of the properties that it does not have, because it was created before they
+        existed. With inherited port types, DataType is the type that the ports got.
+        """
+        block_type_config = self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
+        complete_block = copy.copy(high_level_block)
+        complete_block.properties = {
+            name: {"type": value.type, "value": copy.deepcopy(value.defaultValue)}
+            for name, value in block_type_config.configurationValues.items()
+        }
+        complete_block.properties.update(high_level_block.properties)
+
+        if complete_block.properties.get("DataTypeCategory", {}).get("value") == "Inherited":
+            inherited_type = block_type_config.get_inherited_data_type(
+                high_level_block.input_port_types, high_level_block.output_port_types
+            )
+            if inherited_type is not None:
+                complete_block.properties["DataType"] = {
+                    **complete_block.properties["DataType"], "value": inherited_type
+                }
+        return complete_block
+
     def compile_block(self, high_level_block: HighLevelBlock, pslk_path: str) -> LowLevelBlockStructure:
-        self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
-        return self._compile_block(high_level_block, pslk_path)
+        return self._compile_block(self._add_missing_properties(high_level_block), pslk_path)
 
     @abc.abstractmethod
     def _compile_block(self, high_level_block: HighLevelBlock, pslk_path: str) -> LowLevelBlockStructure:
         pass
 
     def get_block_render_information(self, high_level_block: HighLevelBlock, pslk_path: str) -> BlockRenderInformation:
-        self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
-        return self._get_block_render_information(high_level_block, pslk_path)
+        block_type_config = self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
+        render_information = self._get_block_render_information(self._add_missing_properties(high_level_block), pslk_path)
+        # The editor adds these to the block
+        render_information.additional_properties = {
+            **{
+                name: value
+                for name, value in block_type_config.configurationValues.items()
+                if name not in high_level_block.properties
+            },
+            **render_information.additional_properties,
+        }
+        return render_information
 
     def _get_block_render_information(self, high_level_block: HighLevelBlock, pslk_path: str) -> BlockRenderInformation:
         render_information = BlockRenderInformation()
@@ -80,8 +113,7 @@ class BlockLibraryPlugin(abc.ABC):
         return render_information
 
     def get_block_html(self, high_level_block: HighLevelBlock, pslk_path: str) -> str:
-        self.get_block_type_config(high_level_block.block_library, high_level_block.block_type)
-        html_or_none = self._get_block_html(high_level_block, pslk_path)
+        html_or_none = self._get_block_html(self._add_missing_properties(high_level_block), pslk_path)
         if html_or_none == None:
             return f"No HTML for block {high_level_block.label} of type {high_level_block.block_library} {high_level_block.block_type}"
         else:

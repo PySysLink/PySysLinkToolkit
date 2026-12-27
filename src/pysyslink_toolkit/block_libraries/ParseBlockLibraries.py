@@ -26,6 +26,12 @@ from pysyslink_toolkit.block_libraries.CoreBlockLibraryPlugin import CoreBlockLi
 from pysyslink_toolkit.toolkit_config.ParseToolkitConfig import parse_toolkit_config
 
 
+# Options of the property editor that can be written next to the type of a configuration value, or in its metadata
+_PROPERTY_METADATA_KEYS = (
+    "label", "description", "options", "min", "max", "step", "unit", "readonly", "language", "filters", "visibleWhen",
+)
+
+
 def _normalize_block_type(block_type_dict: dict) -> dict:
     """Prepare block type dict so it matches BlockTypeConfig."""
 
@@ -34,6 +40,9 @@ def _normalize_block_type(block_type_dict: dict) -> dict:
 
     for cv in config_values:
         name = cv["name"]
+        metadata = {key: cv.pop(key) for key in _PROPERTY_METADATA_KEYS if key in cv}
+        if metadata:
+            cv["metadata"] = {**metadata, **cv.get("metadata", {})}
         config_dict[name] = cv
 
     block_type_dict["configurationValues"] = config_dict

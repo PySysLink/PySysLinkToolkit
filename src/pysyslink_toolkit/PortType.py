@@ -109,6 +109,7 @@ class PortTypeConfig:
     port_category: str = "FullySupportedSignalValue"
 
     signal_value_type: str | None = None
+    signal_value_type_expression: str | None = None # Python expression with the configuration values, instead of signal_value_type
     enumeration_name: str | None = None
     structure_name: str | None = None
     pointing_object_class_name: str | None = None
