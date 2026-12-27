@@ -29,4 +29,5 @@ pysyslink = "pysyslink_toolkit.cli:main"
 [tool.setuptools.package-data]
 pysyslink_toolkit = [
     "block_libraries/**/*.pslkblp.yaml",
+    "block_palette/*.yaml",
 ]

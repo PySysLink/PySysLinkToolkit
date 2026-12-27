@@ -1,0 +1,116 @@
+# Default organization of the block palette.
+#
+# To use a different one, copy this file and point to it from the toolkit configuration file:
+#
+#   block_palette_path: ./my_block_palette.yaml   # Relative to the toolkit configuration file
+#
+# categories: collapsible sections of the palette. Each one can have blocks, subcategories, or both.
+#             There are no further levels below subcategories.
+# hidden:     blocks only shown when "Show hidden blocks" is checked on the palette.
+#
+# Blocks are written as library/BlockType. The ones that are not installed are skipped, and the installed
+# ones that are not in any category are shown in a last "Uncategorized" section, organized by library.
+
+categories:
+  - name: Basic
+    subcategories:
+      - name: Sources
+        blocks:
+          - core_BasicBlocks/Constant
+          - composed_blocks/Step
+          - composed_blocks/Ramp
+          - composed_blocks/SignalGenerator
+          - composed_blocks/Clock
+          - core_BasicBlocks/RandomNumber
+          - core_BasicBlocks/TableSource
+          - composed_blocks/FromFile
+      - name: Sinks
+        blocks:
+          - scope_library/scope
+          - core_BasicBlocks/Display
+          - core_BasicBlocks/StopSimulation
+      - name: Continuous
+        blocks:
+          - core_BasicBlocks/Integrator
+          - composed_blocks/Derivative
+          - composed_blocks/TransferFunction
+          - core_BasicBlocks/StateSpace
+          - composed_blocks/PID
+          - core_BasicBlocks/TransportDelay
+      - name: Discrete
+        blocks:
+          - core_BasicBlocks/Delay
+          - composed_blocks/DiscreteIntegrator
+          - core_BasicBlocks/Accumulator
+          - core_BasicBlocks/ContinuousToDiscrete
+          - core_BasicBlocks/DiscreteToContinuous
+      - name: Math
+        blocks:
+          - core_BasicBlocks/Adder
+          - core_BasicBlocks/Gain
+          - core_BasicBlocks/Product
+          - composed_blocks/MathFunction
+          - composed_blocks/Trigonometry
+          - composed_blocks/Rounding
+          - core_BasicBlocks/MinMax
+      - name: Matrix
+        blocks:
+          - core_BasicBlocks/PackMatrix
+          - core_BasicBlocks/UnpackMatrix
+          - composed_blocks/Transpose
+          - composed_blocks/MatrixInverse
+          - composed_blocks/Reduce
+      - name: Logic
+        blocks:
+          - core_BasicBlocks/LogicalOperator
+          - core_BasicBlocks/RelationalOperator
+          - composed_blocks/CompareToConstant
+          - composed_blocks/EdgeDetector
+      - name: Nonlinear
+        blocks:
+          - core_BasicBlocks/Saturation
+          - composed_blocks/DeadZone
+          - core_BasicBlocks/Relay
+          - composed_blocks/Quantizer
+          - composed_blocks/RateLimiter
+          - core_BasicBlocks/LookupTable
+      - name: Routing
+        blocks:
+          - core_BasicBlocks/Switch
+          - core_BasicBlocks/Concatenate
+          - core_BasicBlocks/Selector
+          - core_BasicBlocks/TypeConversion
+
+  - name: Structure
+    subcategories:
+      - name: Subsystems
+        blocks:
+          - subsystems_library/subsystem
+          - subsystems_library/input_port
+          - subsystems_library/output_port
+
+  - name: External
+    subcategories:
+      - name: User code
+        blocks:
+          - python_plugin/PythonBlockEmbedded
+          - python_plugin/PythonFileBlock
+          - shared_library_plugin/CppBlockEmbedded
+          - shared_library_plugin/CMakeBlock
+      - name: Co-simulation
+        blocks:
+          - fmu_library/FMU
+          - ngspice_library/Ngspice
+          - core_GHDLBlocks/GHDL
+      - name: Communication
+        blocks:
+          - core_BasicBlocksCommunication/OPCUAServer
+          - core_BasicBlocksCommunication/ReadValue
+          - core_BasicBlocksCommunication/WriteValue
+
+# Low level versions of blocks that are easier to use from the libraries above
+hidden:
+  - core_BasicBlocksPython/BasicPython
+  - core_BasicBlocksFMU/BasicFMU
+  - core_NgspiceBlocks/Ngspice
+  - core_SharedLibraryBlocks/SharedLibrary

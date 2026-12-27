@@ -14,6 +14,7 @@ from pysyslink_toolkit.HighLevelSystem import HighLevelSystem
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
+from pysyslink_toolkit.block_palette.BlockPalette import BlockReference, organize_block_palette, parse_block_palette_config
 from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlugin
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryConfig
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths, resolve_block_libraries
@@ -159,6 +160,25 @@ def get_available_block_libraries_with_previews(
             serialized_block_type["previewRenderInformation"] = render_information.to_dict()
 
     return library_data
+
+def get_block_palette(
+    toolkit_config_path: str | None, libraries: List[Dict[str, Any]] | None = None
+) -> Dict[str, Any]:
+    """
+    Return the available blocks organized in the categories of the block palette.
+
+    The result of get_available_block_libraries_with_previews can be given as libraries, to avoid loading
+    the plugins again.
+    """
+    toolkit_config = parse_toolkit_config(toolkit_config_path)
+    palette_config = parse_block_palette_config(toolkit_config.block_palette_path)
+    if libraries is None:
+        libraries = [dataclasses.asdict(library) for library in get_available_block_libraries(toolkit_config_path)]
+    return organize_block_palette(palette_config, [
+        BlockReference(library["name"], block_type["name"])
+        for library in libraries
+        for block_type in library["blockTypes"]
+    ])
 
 def get_block_render_information(toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str) -> BlockRenderInformation:
     """
