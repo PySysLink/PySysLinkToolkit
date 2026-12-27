@@ -255,8 +255,3 @@ def get_block_html(toolkit_config_path: str | None, block_data: Dict[str, Any], 
         except Exception as e:
             raise RuntimeError(f"Exception while getting block html: {e}")
     raise RuntimeError(f"No plugin could provide html for block: {block.block_type}")
-
-if __name__ == "__main__":
-    test_dir = os.path.join(os.path.dirname(__file__), "..", "..", "tests", "data")
-    toolkit_config = os.path.join(test_dir, "toolkit_config.yaml")
-    print(get_available_block_libraries(toolkit_config))

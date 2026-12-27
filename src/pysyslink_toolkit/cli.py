@@ -2,15 +2,13 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 
-import yaml
 from pysyslink_toolkit.api import (
     compile_system,
     compile_and_run_simulation
 )
 
-
-import os
 
 def resolve_absolute_path(path: str, base_dir: str | None = None) -> str:
     """
@@ -107,6 +105,8 @@ def main():
             output_yaml
         )
         print(result)
+        if result != "success":
+            sys.exit(1)
 
     elif args.command == "run":
         sim_config = get_simulation_configuration_path(

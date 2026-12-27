@@ -7,5 +7,17 @@ blockLibraries:
   - name: dummy_library
     blockTypes:
       - name: dummy
+        configurationValues:
+          - name: Value
+            defaultValue: 1
+            type: double
         inputPortNumber: 2
         outputPortNumber: 3
+        inputPortTypes:
+          all:
+            port_category: FullySupportedSignalValue
+            signal_value_type: double
+        outputPortTypes:
+          all:
+            port_category: FullySupportedSignalValue
+            signal_value_type: double

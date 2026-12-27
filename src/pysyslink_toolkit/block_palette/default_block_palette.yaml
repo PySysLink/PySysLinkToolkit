@@ -101,7 +101,7 @@ categories:
         blocks:
           - fmu_library/FMU
           - ngspice_library/Ngspice
-          - core_GHDLBlocks/GHDL
+          - ghdl_library/GHDL
       - name: Communication
         blocks:
           - core_BasicBlocksCommunication/OPCUAServer
@@ -110,6 +110,7 @@ categories:
 
 # Low level versions of blocks that are easier to use from the libraries above
 hidden:
+  - core_GHDLBlocks/GHDL
   - core_BasicBlocksPython/BasicPython
   - core_BasicBlocksFMU/BasicFMU
   - core_NgspiceBlocks/Ngspice

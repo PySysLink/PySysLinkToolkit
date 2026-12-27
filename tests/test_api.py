@@ -1,170 +1,170 @@
+import json
 import os
+import subprocess
+import sys
+
 import pytest
 import yaml
+
 from pysyslink_toolkit import api
-import asyncio
+from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
+from systems import create_block, create_link, create_subsystem, create_system, write_system
 
-TEST_DIR = os.path.dirname(__file__)
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "test_outputs")
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-@pytest.fixture
-def config_path():
-    return os.path.join(TEST_DIR, "data", "toolkit_config.yaml")
+def dummy(block_id, **properties):
+    return create_block(block_id, "dummy_library", "dummy", 2, 3, **properties)
 
-@pytest.fixture
-def pslk_path():
-    return os.path.join(TEST_DIR, "data", "dummy.pslk")
 
-@pytest.fixture
-def pslk_path_with_parameters():
-    return os.path.join(TEST_DIR, "data", "parse_parameters.pslk")
-
-@pytest.fixture
-def output_yaml_path(request):
-    OUTPUT_DIR = os.path.join(TEST_DIR, "test_outputs")
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    test_name = request.node.name  # This gives you the test function name
-    return os.path.join(OUTPUT_DIR, f"output_{test_name}.yaml")
-
-def test_compile_system(config_path, pslk_path, output_yaml_path):
-    result = api.compile_system(config_path, pslk_path, str(output_yaml_path))
+def compile_system(pslk_path):
+    output_path = pslk_path.parent / "low_level_system.yaml"
+    result = api.compile_system(str(pslk_path.parent / "toolkit_config.yaml"), str(pslk_path), str(output_path))
     assert result == "success"
-    with open(output_yaml_path) as f:
-        content = f.read()
-        assert "Blocks:" in content
+    return yaml.safe_load(output_path.read_text())
 
-def test_compile_system_with_parameters(config_path, pslk_path_with_parameters, output_yaml_path):
-    result = api.compile_system(config_path, pslk_path_with_parameters, str(output_yaml_path))
-    assert result == "success"
-    with open(output_yaml_path) as f:
-        content = f.read()
-        assert "Blocks:" in content
 
-def test_neuron_block_compilation(config_path, output_yaml_path):
-    # Paths to input and expected output
-    test_dir = os.path.dirname(__file__)
-    input_pslk = os.path.join(test_dir, "data", "neuron_test.pslk")
-    expected_yaml = os.path.join(test_dir, "data", "neuron_output.yaml")
-    output_yaml = output_yaml_path
-
-    # Run the compilation
-    result = api.compile_system(config_path, input_pslk, str(output_yaml))
-    assert result == "success"
-
-    # Load and compare YAMLs
-    with open(output_yaml) as f:
-        actual = yaml.safe_load(f)
-    with open(expected_yaml) as f:
-        expected = yaml.safe_load(f)
-
-    assert actual == expected
-
-def test_get_available_block_libraries(config_path):
-    libs = api.get_available_block_libraries(config_path)
-    assert isinstance(libs, list)
-    assert any(lib.name == "dummy_library" for lib in libs)
-
-def test_get_available_block_libraries_with_previews(config_path):
-    libraries = api.get_available_block_libraries_with_previews(config_path)
-    dummy_library = next(library for library in libraries if library["name"] == "dummy_library")
-    dummy_block = next(block for block in dummy_library["blockTypes"] if block["name"] == "dummy")
-    preview = dummy_block["previewRenderInformation"]
-
-    assert preview["shape"] == "square"
-    assert preview["default_width"] == 140.0
-    assert preview["default_height"] == 60.0
-    assert preview["input_ports"] == 2
-    assert preview["output_ports"] == 3
-
-def test_get_block_render_information(config_path):
-    block_data = {
-        "id": "block1",
-        "label": "Test Block",
-        "inputPorts": 1,
-        "outputPorts": 1,
-        "blockLibrary": "dummy_library",
-        "blockType": "dummy",
-        "properties": {}
+def get_links(system):
+    return {
+        (link["SourceBlockId[string]"], link["SourcePortIdx[int]"], link["DestinationBlockId[string]"], link["DestinationPortIdx[int]"])
+        for link in system["Links"]
     }
-    test_dir = os.path.dirname(__file__)
-    input_pslk = os.path.join(test_dir, "data", "neuron_test.pslk")
 
-    info = api.get_block_render_information(config_path, block_data, input_pslk)
-    assert info is not None
 
-def test_get_block_render_information_with_parameters(config_path):
-    block_data = {
-        "id": "nx0MITpddR4PS825bmSZzPmHFqtCAu6b",
-        "blockLibrary": "core_BasicBlocks",
-        "blockType": "Constant",
-        "label": "Constant",
-        "x": 707.0833333333333,
-        "y": 518.5538194444446,
-        "inputPorts": 0,
-        "outputPorts": 1,
-        "properties": {
-            "Value": {
-            "type": "float",
-            "value": "max(4, 5) - 4/3"
-            }
-        }
+def test_compile_system(tmp_path):
+    system = compile_system(write_system(tmp_path, create_system([dummy("a", Value=("double", 2.5))], [])))
+    assert system == {
+        "Blocks": [{
+            "Id[string]": "a", "Name[string]": "a", "BlockType[string]": "DummyType", "BlockClass[string]": "DummyClass",
+            "InputPortNumber[int]": 2, "InputPortTypes[vector<string>]": ["FullySupportedSignalValue.double"] * 2,
+            "OutputPortNumber[int]": 3, "OutputPortTypes[vector<string>]": ["FullySupportedSignalValue.double"] * 3,
+            "Value[double]": 2.5,
+        }],
+        "Links": [],
     }
-    test_dir = os.path.dirname(__file__)
-    input_pslk = os.path.join(test_dir, "data", "neuron_test.pslk")
-    info = api.get_block_render_information(config_path, block_data, input_pslk)
-    assert info is not None
 
-def test_get_block_render_information_basic_block(config_path):
-    block_data = {
-        "id":"InIvNfx88BzB6k7e7uL2ODxhMcVDWbH0",
-        "blockLibrary":"core_BasicBlocks",
-        "blockType":"Constant",
-        "label":"Constant",
-        "x":90,
-        "y":146,
-        "inputPorts":1,
-        "outputPorts":1,"properties":{
-            "Value": {
-                "type": "float",
-                "value": 1
-            }
-        }
+
+def test_expressions_use_the_initialization_script(tmp_path):
+    blocks = [dummy("a", Value=("double", "max(4, 5) - K / 3")), dummy("b")]
+    system = compile_system(write_system(tmp_path, create_system(blocks, []), "K = 6"))
+    assert [block["Value[double]"] for block in system["Blocks"]] == [3, 1]
+
+
+def test_links_with_several_targets(tmp_path):
+    links = [create_link("a", 2, ("b", 0), ("b", 1), ("a", 0)), create_link("b", 0, ("a", 1))]
+    system = compile_system(write_system(tmp_path, create_system([dummy("a"), dummy("b")], links)))
+    assert get_links(system) == {("a", 2, "b", 0), ("a", 2, "b", 1), ("a", 2, "a", 0), ("b", 0, "a", 1)}
+    assert len({link["Id[string]"] for link in system["Links"]}) == 4
+
+
+def test_block_that_is_compiled_to_several_blocks(tmp_path):
+    neuron = create_block("neuron", "neuron_library", "neuron", 2, 1, Gains=("float[]", [2, "-K"]), Offset=("float", 0.5))
+    links = [create_link("a", 0, ("neuron", 0)), create_link("a", 1, ("neuron", 1)), create_link("neuron", 0, ("a", 0))]
+    system = compile_system(write_system(tmp_path, create_system([dummy("a"), neuron], links), "K = 3"))
+    blocks = {block["Id[string]"]: block for block in system["Blocks"]}
+    assert set(blocks) == {"a", "neuron_gain0", "neuron_gain1", "neuron_offset", "neuron_adder"}
+    assert blocks["neuron_gain1"]["Gain[double]"] == -3.0
+    assert get_links(system) == {
+        ("a", 0, "neuron_gain0", 0), ("a", 1, "neuron_gain1", 0), ("neuron_gain0", 0, "neuron_adder", 0),
+        ("neuron_gain1", 0, "neuron_adder", 1), ("neuron_offset", 0, "neuron_adder", 2), ("neuron_adder", 0, "a", 0),
     }
-    test_dir = os.path.dirname(__file__)
-    input_pslk = os.path.join(test_dir, "data", "neuron_test.pslk")
-    info = api.get_block_render_information(config_path, block_data, input_pslk)
-    print(info.to_dict())
-    assert info is not None
-    assert info.input_ports == 0
-    assert info.output_ports == 1
-    assert info.text == "Constant"
 
 
-def test_simulation_runs_and_callbacks(config_path):
-    test_dir = os.path.dirname(__file__)
-    system_yaml = os.path.join(test_dir, "data", "simulable_system.yaml")
-    sim_options_yaml = os.path.join(test_dir, "data", "sim_options.yaml")
-    output_json = os.path.join(OUTPUT_DIR, "output_test_simulation_runs_and_callbacks.json")
-
-    # Prepare a callback to record display updates
-    callback_calls = []
-
-    def display_callback(event):
-        callback_calls.append((event.value_id, event.simulation_time, event.value))
-
-    # Run the simulation
-    result = asyncio.run(
-        api.run_simulation(
-            config_path,
-            system_yaml,
-            sim_options_yaml,
-            display_callback=display_callback
+def test_nested_subsystems(tmp_path):
+    def create_port(block_type, index):
+        is_input = block_type == "input_port"
+        return create_block(
+            f"{block_type}{index}", "subsystems_library", block_type, int(not is_input), int(is_input), PortIndex=("int", index)
         )
+
+    def create_level(blocks, links, subsystems=()):
+        ports = [create_port("input_port", 0), create_port("output_port", 0)]
+        subsystem = create_subsystem("sub", 1, 1, [*ports, *blocks], links)
+        subsystem["jsonData"]["subsystems"] = list(subsystems)
+        return subsystem
+
+    inner = create_level(
+        [dummy("a")], [create_link("input_port0", 0, ("a", 0), ("a", 1)), create_link("a", 0, ("output_port0", 0))]
+    )
+    outer = create_level([], [create_link("input_port0", 0, ("sub", 0)), create_link("sub", 0, ("output_port0", 0))], [inner])
+    links = [create_link("a", 1, ("sub", 0)), create_link("sub", 0, ("a", 0), ("a", 1))]
+    system = compile_system(write_system(tmp_path, create_system([dummy("a")], links, [outer])))
+    assert [block["Id[string]"] for block in system["Blocks"]] == ["a", "sub_sub_a"]
+    assert get_links(system) == {
+        ("a", 1, "sub_sub_a", 0), ("a", 1, "sub_sub_a", 1), ("sub_sub_a", 0, "a", 0), ("sub_sub_a", 0, "a", 1)
+    }
+
+
+@pytest.mark.parametrize("block, message", [
+    (create_block("a", "missing_library", "dummy", 0, 0), "No plugin could compile block"),
+    (dummy("a", Value=("double", "missing + 1")), "Error evaluating property 'Value' of block 'a'"),
+])
+def test_compilation_errors(tmp_path, block, message):
+    path = write_system(tmp_path, create_system([block], []))
+    result = api.compile_system(str(tmp_path / "toolkit_config.yaml"), str(path), str(tmp_path / "output.yaml"))
+    assert result.startswith("failure")
+    assert message in result
+
+
+def test_block_libraries(tmp_path):
+    write_system(tmp_path, create_system([], []))
+    config_path = str(tmp_path / "toolkit_config.yaml")
+    names = {library.name for library in api.get_available_block_libraries(config_path)}
+    assert {"dummy_library", "neuron_library", "subsystems_library"} <= names
+
+    libraries = api.get_available_block_libraries_with_previews(config_path)
+    library = next(library for library in libraries if library["name"] == "dummy_library")
+    preview = library["blockTypes"][0]["previewRenderInformation"]
+    assert preview["shape"] == "square"
+    assert (preview["default_width"], preview["default_height"]) == (140.0, 60.0)
+    assert (preview["input_ports"], preview["output_ports"]) == (2, 3)
+
+
+def test_block_render_information(tmp_path):
+    path = write_system(tmp_path, create_system([], []), "K = 2")
+    block = create_block("neuron", "neuron_library", "neuron", 0, 0, Gains=("float[]", [1, "K", 3]))
+    render = api.get_block_render_information(str(tmp_path / "toolkit_config.yaml"), block, str(path))
+    assert (render.input_ports, render.output_ports) == (3, 1)
+    assert render.text == "neuron"
+    assert set(render.additional_properties) == {"Offset"}  # The block does not have it
+    assert json.loads(render.to_json())["input_port_types"][2]["signal_value_type"] == "double"
+
+
+def test_block_html(tmp_path):
+    path = write_system(tmp_path, create_system([], []))
+    config_path = str(tmp_path / "toolkit_config.yaml")
+    assert api.get_block_html(config_path, dummy("a", Value=("double", "1 + 1")), str(path)) == "<p>2</p>"
+    with pytest.raises(BlockHtmlError, match="Error evaluating property 'Value'"):
+        api.get_block_html(config_path, dummy("a", Value=("double", "missing")), str(path))
+
+
+def run_cli(tmp_path, command, simulator):
+    """Runs the command line interface with a script instead of the simulator"""
+    path = tmp_path / "bin" / "PySysLinkBase"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{simulator}\n")
+    path.chmod(0o755)
+    return subprocess.run(
+        [sys.executable, "-m", "pysyslink_toolkit.cli", command, "system.pslk"], cwd=tmp_path, capture_output=True, text=True,
+        env={**os.environ, "PATH": f"{path.parent}{os.pathsep}{os.environ['PATH']}"},
     )
 
-    assert os.path.exists(output_json)
-    # The simulation result object should not be None
-    assert result is not None
-    # The callback should have been called at least once
-    assert len(callback_calls) > 0
+
+def test_command_line(tmp_path):
+    write_system(tmp_path, create_system([dummy("a")], []))
+    assert run_cli(tmp_path, "compile", "exit 1").returncode == 0
+    low_level_path = tmp_path / "system_low_level_system.yaml"
+    assert yaml.safe_load(low_level_path.read_text())["Links"] == []
+
+    result = run_cli(tmp_path, "run", 'echo "$@"')
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "stdout.txt").read_text().split() == ["--verbose", str(low_level_path), str(tmp_path / "options.yaml")]
+
+
+def test_command_line_errors(tmp_path):
+    write_system(tmp_path, create_system([dummy("a")], []))
+    result = run_cli(tmp_path, "run", "echo 'the simulation failed' >&2; exit 1")
+    assert result.returncode != 0
+    assert "the simulation failed" in result.stderr
+
+    write_system(tmp_path, create_system([dummy("a", Value=("double", "missing"))], []))
+    for command in ("compile", "run"):
+        assert run_cli(tmp_path, command, "exit 0").returncode != 0

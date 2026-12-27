@@ -9,9 +9,18 @@ blockLibraries:
       - name: neuron
         configurationValues:
           - name: Gains
-            defaultValue:
-            - 1
-            - 1
+            defaultValue: [1, 1]
             type: float[]
-        inputPortNumber: len(Gains) + 1
+          - name: Offset
+            defaultValue: 0
+            type: float
+        inputPortNumber: len(Gains)
         outputPortNumber: 1
+        inputPortTypes:
+          all:
+            port_category: FullySupportedSignalValue
+            signal_value_type: double
+        outputPortTypes:
+          all:
+            port_category: FullySupportedSignalValue
+            signal_value_type: double
