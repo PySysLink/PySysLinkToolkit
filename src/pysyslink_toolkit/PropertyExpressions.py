@@ -7,6 +7,10 @@ from typing import Any, Dict
 
 import numpy as np
 
+from pysyslink_toolkit.logs import get_logger
+
+log = get_logger("render")
+
 _LITERAL_STRING_PROPERTY_TYPES = {
     "string",
     "code",
@@ -49,6 +53,15 @@ _DEFAULT_NAMES: Dict[str, Any] = {
     "floor": np.floor,
     "ceil": np.ceil,
 }
+
+
+class UnevaluatedExpression(str):
+    """
+    An expression that could not be evaluated, for example because a variable is not defined yet. It is only used to draw
+    the blocks, and it can only be shown as a text, as nothing is known about its value.
+    """
+    def __repr__(self) -> str:
+        return str(self)  # Without quotes in the text of an array
 
 
 def _is_literal(property_type: str) -> bool:
@@ -191,3 +204,26 @@ def evaluate_property(entry: Dict[str, Any], variables: Dict[str, Any]) -> Any:
             limit: entry.get(limit, metadata.get(limit)) for limit in ("min", "max")
         })
     return value
+
+
+def _mark_as_unevaluated(value: Any) -> Any:
+    if isinstance(value, (list, tuple)):
+        return [_mark_as_unevaluated(element) for element in value]
+    return UnevaluatedExpression(value) if isinstance(value, str) else value
+
+
+def evaluate_property_to_draw(entry: Dict[str, Any], variables: Dict[str, Any]) -> Any:
+    """Like evaluate_property, but the value has its expressions as they are written if there is an error"""
+    try:
+        return evaluate_property(entry, variables)
+    except Exception as e:
+        log.debug("Showing %r without evaluating it: %s", entry["value"], e)
+        return _mark_as_unevaluated(entry["value"])
+
+
+def has_unevaluated_expressions(value: Any) -> bool:
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, (list, tuple)):
+        return any(has_unevaluated_expressions(element) for element in value)
+    return isinstance(value, UnevaluatedExpression)

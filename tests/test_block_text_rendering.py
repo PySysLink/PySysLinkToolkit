@@ -2,6 +2,7 @@ import yaml
 import pytest
 
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
+from pysyslink_toolkit.PropertyExpressions import evaluate_property_to_draw
 from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlugin
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import (
     BlockLibraryConfig,
@@ -154,3 +155,19 @@ def test_block_text_expression_must_resolve_to_a_string():
             make_block({"parameter": {"type": "json", "value": [1, 2]}}),
             "",
         )
+
+
+@pytest.mark.parametrize("expression, values, text", [
+    ('f"{Gain}"', {"Gain": "Kp1"}, "Kp1"),
+    ('f"{Gain}"', {"Gain": "2 * Kp1 + 1"}, "2 * Kp1 + 1"),
+    ('f"{Gain}"', {"Gain": [1, "Kp1"]}, "[1, Kp1]"),
+    ("Mode + ' ' + str(Gain)", {"Gain": "Kp1", "Mode": "fast"}, "fast Kp1"),
+    # Nothing is known about the value, so the text can not depend on it
+    ('"A" if Mode == "a" else "B"', {"Mode": "${mode}"}, "${mode}"),
+    ('f"{len(Gain)}"', {"Gain": "Kp1"}, "Kp1"),
+    ('"on" if Enabled else "off"', {"Enabled": "missing"}, "missing"),
+])
+def test_text_with_expressions_that_can_not_be_evaluated(expression, values, text):
+    types = {"Gain": "double[]" if isinstance(values.get("Gain"), list) else "double", "Mode": "enum", "Enabled": "bool"}
+    values = {name: evaluate_property_to_draw({"type": types[name], "value": value}, {}) for name, value in values.items()}
+    assert BlockTypeConfig(name="block", blockTextExpression=expression).get_block_text(values, "fallback") == text

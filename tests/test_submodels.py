@@ -254,3 +254,23 @@ def test_input_without_link(tmp_path):
     path = write_system(tmp_path, create_system([create_submodel_block("s", "gain.spslk", 1, 1)], []))
     result = api.compile_system(str(tmp_path / "toolkit_config.yaml"), str(path), str(tmp_path / "output.yaml"))
     assert "Input 'u' (0) of 's' must have exactly one incoming link" in result
+
+
+def test_render_with_expressions_that_can_not_be_evaluated(tmp_path):
+    mask = "configurationValues: [{name: k, type: double, defaultValue: 2}]\nblockTextExpression: 'f\"k = {k}\"'"
+    write_simple_submodel(tmp_path / "gain.spslk", mask=mask)
+    information = render(tmp_path, create_submodel_block("s", "gain.spslk", 0, 0, k=("double", "missing")))
+    assert (information.text, information.input_ports, information.output_ports) == ("k = missing", 1, 1)
+
+    # Without the file, the block keeps its ports and parameters
+    block = create_submodel_block("s", "${missing}.spslk", 2, 1, k=("double", 5))
+    information = render(tmp_path, block)
+    assert (information.text, information.input_ports, information.output_ports) == ("${missing}.spslk", 2, 1)
+    assert {name: value.type for name, value in information.additional_properties.items()} == {"k": "double"}
+    information.to_json()
+
+    # The number of gains is known, but not the one of an expression
+    def get_ports(gains):
+        return render(tmp_path, create_block("neuron", "neuron_library", "neuron", 4, 1, Gains=("float[]", gains))).input_ports
+    assert get_ports([1, "missing"]) == 2
+    assert get_ports("missing") == 4

@@ -19,7 +19,9 @@ import numpy as np
 import yaml
 from dacite import from_dict
 
-from pysyslink_toolkit.PropertyExpressions import evaluate_property, has_text_expression, is_path
+from pysyslink_toolkit.PropertyExpressions import (
+    UnevaluatedExpression, evaluate_property, evaluate_property_to_draw, has_text_expression, is_path
+)
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockTypeConfig, ConfigurationValue
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import DACITE_CONFIG, normalize_block_type
 
@@ -45,7 +47,7 @@ def make_paths_absolute(value: Any, property_type: str, directory: str) -> Any:
         return value
     if isinstance(value, (list, tuple)):
         return [make_paths_absolute(path, property_type, directory) for path in value]
-    if not isinstance(value, str) or not value or value.startswith("~"):
+    if not isinstance(value, str) or not value or value.startswith("~") or isinstance(value, UnevaluatedExpression):
         return value
     return os.path.normpath(os.path.join(directory, value))
 
@@ -152,7 +154,7 @@ class Submodel:
             raise ValueError(f"The submodel '{self.path}' is not valid: {e}") from e
 
     def get_parameters(
-        self, properties: Dict[str, Dict[str, Any]], variables: Dict[str, Any], directory: str
+        self, properties: Dict[str, Dict[str, Any]], variables: Dict[str, Any], directory: str, only_to_draw: bool = False
     ) -> Dict[str, Any]:
         """
         Values of the parameters of the mask in a block.
@@ -161,6 +163,7 @@ class Submodel:
             properties: The ones of the block, as they are in the file.
             variables: The ones of the system where the block is.
             directory: Folder of the file where the block is.
+            only_to_draw: Give the expressions that can not be evaluated as UnevaluatedExpression, instead of raising an error.
         """
         parameters = {}
         for name, definition in self.mask.configurationValues.items():
@@ -172,7 +175,7 @@ class Submodel:
                 "metadata": definition.metadata,
             }
             try:
-                value = evaluate_property(entry, variables)
+                value = (evaluate_property_to_draw if only_to_draw else evaluate_property)(entry, variables)
             except Exception as e:
                 raise ValueError(f"Error evaluating parameter '{name}', with value {entry['value']!r}: {e}") from e
             parameters[name] = make_paths_absolute(value, definition.type, directory if has_value else self.directory)

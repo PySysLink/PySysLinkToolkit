@@ -48,6 +48,8 @@ The relative paths are relative to the file where they are written.
 ## Expressions in texts
 The numeric properties are Python expressions. The texts, enumerations and paths are used as they are, as `double` could be both a text and a variable, except for the expressions inside of `${}`: `${name}` or `results/${name}_${2 * n}.csv`. `$${` is the text `${`. Code is never evaluated.
 
+If an expression can not be evaluated, for example because a variable is not defined yet, the block is drawn with the expression as it is written, and keeps its ports if their number depends on it. The error is shown in the properties of the block, and when the model is compiled.
+
 ## Block palette
 The editor shows the blocks organized in categories, as defined by the [default block palette](src/pysyslink_toolkit/block_palette/default_block_palette.yaml), installed with the toolkit. To use a different one, copy it, change it, and point to it from the toolkit configuration file:
 

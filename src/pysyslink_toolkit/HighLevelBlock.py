@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from pysyslink_toolkit.PortType import PortType
-from pysyslink_toolkit.PropertyExpressions import evaluate_property
+from pysyslink_toolkit.PropertyExpressions import evaluate_property, evaluate_property_to_draw
 
 
 class HighLevelBlock:
@@ -36,8 +36,13 @@ class HighLevelBlock:
     def from_dict(
         cls,
         data: Dict[str, Any],
-        parameter_environment_namespace: Dict[str, Any]
+        parameter_environment_namespace: Dict[str, Any],
+        only_to_draw: bool = False
     ) -> "HighLevelBlock":
+        """
+        With only_to_draw, the properties that can not be evaluated have their expression as an UnevaluatedExpression,
+        instead of raising an error.
+        """
         # Required fields validation
         required_fields = [
             "id", "label", "inputPorts", "outputPorts", "inputPortTypes", "outputPortTypes",
@@ -74,7 +79,8 @@ class HighLevelBlock:
                 raise ValueError(f"Property type for '{key}' must be a string")
 
             try:
-                evaluated = evaluate_property(entry, parameter_environment_namespace)
+                evaluate = evaluate_property_to_draw if only_to_draw else evaluate_property
+                evaluated = evaluate(entry, parameter_environment_namespace)
             except Exception as e:
                 raise ValueError(
                     f"Error evaluating property '{key}' of block '{label}', with value {entry['value']!r}: {e}"

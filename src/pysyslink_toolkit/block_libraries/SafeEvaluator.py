@@ -1,6 +1,8 @@
 import ast
 import operator
 
+from pysyslink_toolkit.PropertyExpressions import UnevaluatedExpression
+
 
 class SafeEvaluator(ast.NodeVisitor):
     def __init__(self, variables):
@@ -47,8 +49,14 @@ class SafeEvaluator(ast.NodeVisitor):
     def visit(self, node):
         return super().visit(node)
 
+    def visit_text(self, node):
+        """For the places where the value is only written as a text, so it can be an expression without evaluating"""
+        if isinstance(node, ast.Name) and isinstance(self.variables.get(node.id), UnevaluatedExpression):
+            return str(self.variables[node.id])
+        return self.visit(node)
+
     def visit_Expression(self, node):
-        return self.visit(node.body)
+        return self.visit_text(node.body)
 
     def visit_Constant(self, node):
         return node.value
@@ -56,12 +64,14 @@ class SafeEvaluator(ast.NodeVisitor):
     def visit_Name(self, node):
         if node.id not in self.variables:
             raise ValueError(f"Unknown variable: {node.id}")
+        if isinstance(self.variables[node.id], UnevaluatedExpression):
+            raise ValueError(f"The value of {node.id} is not known")
         return self.variables[node.id]
 
     def visit_BinOp(self, node):
-        left = self.visit(node.left)
-        right = self.visit(node.right)
         op_type = type(node.op)
+        visit = self.visit_text if op_type is ast.Add else self.visit
+        left, right = visit(node.left), visit(node.right)
 
         if op_type not in self.bin_ops:
             raise ValueError(f"Unsupported operator: {op_type}")
@@ -112,7 +122,8 @@ class SafeEvaluator(ast.NodeVisitor):
         if func_name not in self.functions:
             raise ValueError(f"Unsupported function: {func_name}")
 
-        args = [self.visit(arg) for arg in node.args]
+        visit = self.visit_text if func_name == "str" else self.visit
+        args = [visit(arg) for arg in node.args]
         return self.functions[func_name](*args)
 
     def generic_visit(self, node):
@@ -152,4 +163,4 @@ class SafeEvaluator(ast.NodeVisitor):
         return "".join(str(self.visit(v)) for v in node.values)
 
     def visit_FormattedValue(self, node):
-        return self.visit(node.value)   
+        return self.visit_text(node.value)   

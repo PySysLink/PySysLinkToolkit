@@ -6,6 +6,7 @@ import pytest
 from pysyslink_toolkit import api
 from pysyslink_toolkit.PropertyExpressions import evaluate_property
 from pysyslink_toolkit.block_libraries.PropertyConversion import convert_property
+from systems import DOUBLE
 
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -102,7 +103,9 @@ def test_error_in_a_block_does_not_affect_the_others(tmp_path):
         {"InputPortNumber": {"type": "int", "value": "typo"}},
     )
     assert api.get_block_render_information(config, blocks[0], model).input_ports == 3
-    with pytest.raises(ValueError, match="'InputPortNumber' of block 'Block 1'.*'typo' is not defined"):
-        api.get_block_render_information(config, blocks[1], model)
+    # The ports of the second one can not be known, so it keeps the ones that it has
+    blocks[1].update(inputPorts=1, inputPortTypes=[DOUBLE])
+    information = api.get_block_render_information(config, blocks[1], model)
+    assert information.input_ports == len(information.input_port_types) == len(information.input_port_labels) == 1
     with pytest.raises(api.BlockHtmlError, match="'typo' is not defined"):
         api.get_block_html(config, blocks[1], model)

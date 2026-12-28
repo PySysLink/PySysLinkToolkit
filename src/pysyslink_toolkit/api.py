@@ -198,9 +198,10 @@ def _load_variables(pslk_path: str, context: SubmodelContext | None, use_block_v
     return submodel_context.load_model_variables(pslk_path)
 
 def _create_block(
-    block_data: Dict[str, Any], variables: Dict[str, Any], pslk_path: str, context: SubmodelContext | None
+    block_data: Dict[str, Any], variables: Dict[str, Any], pslk_path: str, context: SubmodelContext | None,
+    only_to_draw: bool = False
 ) -> HighLevelBlock:
-    block = HighLevelBlock.from_dict(block_data, variables)
+    block = HighLevelBlock.from_dict(block_data, variables, only_to_draw)
     if is_submodel_file(pslk_path):
         make_block_paths_absolute(block.properties, os.path.dirname(os.path.abspath(pslk_path)))
         block.edited_submodel = (os.path.abspath(pslk_path), context or SubmodelContext())
@@ -225,7 +226,8 @@ def get_block_render_information(
     toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, context: SubmodelContext | None = None
 ) -> BlockRenderInformation:
     """
-    Return render information for a block.
+    Return render information for a block. The expressions that can not be evaluated are shown as they are written, and
+    get_block_html gives their errors.
 
     If pslk_path is a submodel, the context is where it is used, and its parameters have the default values.
     """
@@ -236,7 +238,7 @@ def get_block_render_information(
         return get_submodel_render_information(block_data, parameter_environment_dict, pslk_path)
 
     block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
-    block = _create_block(block_data, parameter_environment_dict, pslk_path, context)
+    block = _create_block(block_data, parameter_environment_dict, pslk_path, context, only_to_draw=True)
     render_log.debug("Block data for render: %s", block_data)
     render_log.debug("Looking for render info on block: %s, %s, %s", block.block_library, block.block_type, block.label)
     model_path = context.pslk_path if context and context.pslk_path else pslk_path

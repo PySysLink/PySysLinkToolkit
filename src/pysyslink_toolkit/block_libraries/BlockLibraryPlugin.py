@@ -2,11 +2,12 @@
 
 import abc
 import copy
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
+from pysyslink_toolkit.PropertyExpressions import has_unevaluated_expressions
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryPluginConfig, BlockTypeConfig
 from pysyslink_toolkit.logs import get_logger
 
@@ -95,6 +96,28 @@ class BlockLibraryPlugin(abc.ABC):
         )
         render_log.debug("Render info for block: %s, text: %s", high_level_block.id, render_information.text)
 
+        try:
+            self._set_ports(render_information, block_type_config, configuration_values)
+        except Exception as e:
+            if not has_unevaluated_expressions(configuration_values):
+                raise
+            # The ports can not be known, so the block keeps the ones that it has, with their links
+            render_log.debug("Keeping the ports of block %s: %s", high_level_block.id, e)
+            render_information.input_ports = high_level_block.input_ports
+            render_information.output_ports = high_level_block.output_ports
+            render_information.input_port_types = high_level_block.input_port_types
+            render_information.output_port_types = high_level_block.output_port_types
+            render_information.input_port_labels = [None] * high_level_block.input_ports
+            render_information.output_port_labels = [None] * high_level_block.output_ports
+
+        render_log.debug("Render info for block: %s, input_port_labels: %s, output_port_labels: %s", high_level_block.id, render_information.input_port_labels, render_information.output_port_labels)
+        render_log.debug("Block type config: %s", block_type_config)
+        return render_information
+
+    @staticmethod
+    def _set_ports(
+        render_information: BlockRenderInformation, block_type_config: BlockTypeConfig, configuration_values: Dict[str, Any]
+    ) -> None:
         # Determine port numbers from the YAML definition
         render_information.input_ports, render_information.output_ports = block_type_config.get_port_number(configuration_values)
 
@@ -110,11 +133,6 @@ class BlockLibraryPlugin(abc.ABC):
             render_information.output_port_types = []
 
         render_information.input_port_labels, render_information.output_port_labels = block_type_config.get_port_labels(configuration_values)
-
-
-        render_log.debug("Render info for block: %s, input_port_labels: %s, output_port_labels: %s", high_level_block.id, render_information.input_port_labels, render_information.output_port_labels)
-        render_log.debug("Block type config: %s", block_type_config)
-        return render_information
 
     def get_block_html(self, high_level_block: HighLevelBlock, pslk_path: str) -> str:
         html_or_none = self._get_block_html(self._add_missing_properties(high_level_block), pslk_path)

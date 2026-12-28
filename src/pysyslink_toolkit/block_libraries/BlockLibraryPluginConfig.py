@@ -6,6 +6,7 @@ import yaml
 
 
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
+from pysyslink_toolkit.PropertyExpressions import UnevaluatedExpression
 from pysyslink_toolkit.BlockRenderInformation import BlockShape
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBlockStructure
 
@@ -71,6 +72,10 @@ class BlockTypeConfig:
                 expression = ast.parse(self.blockTextExpression, mode="eval")
                 result = SafeEvaluator(dict(configuration_values)).visit(expression)
             except Exception as error:
+                # For example, a condition with a variable that is not defined
+                unevaluated = [value for value in configuration_values.values() if isinstance(value, UnevaluatedExpression)]
+                if unevaluated:
+                    return ", ".join(unevaluated)
                 raise ValueError(
                     f"Error evaluating block text expression '{self.blockTextExpression}': {error}"
                 ) from error
