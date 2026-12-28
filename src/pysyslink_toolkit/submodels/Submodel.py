@@ -13,7 +13,7 @@ import keyword
 import os
 import traceback
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 import yaml
@@ -48,6 +48,12 @@ def make_paths_absolute(value: Any, property_type: str, directory: str) -> Any:
     if not isinstance(value, str) or not value or value.startswith("~"):
         return value
     return os.path.normpath(os.path.join(directory, value))
+
+
+def make_block_paths_absolute(properties: Dict[str, Dict[str, Any]], directory: str) -> None:
+    """The plugins only know the folder of the model, and not the one of the submodel where the block is"""
+    for entry in properties.values():
+        entry["value"] = make_paths_absolute(entry["value"], entry["type"], directory)
 
 
 def _parse_mask(text: str, name: str) -> BlockTypeConfig:
@@ -177,7 +183,14 @@ class Submodel:
         Variables for the blocks of the submodel: the ones of the system where it is used, replaced by its parameters,
         and these by the ones of its initialization script.
         """
+        return self.run_initialization_script(parameters, variables)[0]
+
+    def run_initialization_script(
+        self, parameters: Dict[str, Any], variables: Dict[str, Any]
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """All the variables after running the script, and only the ones that it defined"""
         namespace = {**_copy_data(variables), **_copy_data(parameters), "__name__": "__submodel__", "__file__": self.path}
+        previous = dict(namespace)
         script_name = f"<initialization script of {self.filename}>"
         try:
             exec(compile(self.initialization_script, script_name, "exec"), namespace)
@@ -187,7 +200,11 @@ class Submodel:
             lines = [frame.lineno for frame in traceback.extract_tb(e.__traceback__) if frame.filename == script_name]
             where = f"line {lines[-1]} of " if lines else ""
             raise ValueError(f"Error in {where}the initialization script: {type(e).__name__}: {e}") from e
-        return _copy_data(namespace)
+        result = _copy_data(namespace)
+        return result, {
+            name: value for name, value in result.items()
+            if name not in previous or previous[name] is not namespace[name]
+        }
 
     def get_mask_parameters(self, directory: str) -> Dict[str, ConfigurationValue]:
         """The parameters of the mask, with default values that are valid for a block of a file of that folder"""
@@ -206,7 +223,8 @@ class Submodel:
         return os.path.relpath(os.path.join(self.directory, value), directory)
 
 
-def load_submodel(path: str) -> Submodel:
+def load_submodel(path: str, mask: str | None = None, initialization_script: str | None = None) -> Submodel:
+    """The mask and the script replace the ones of the file, if they are given"""
     if not is_submodel_file(path):
         raise ValueError(f"'{path}' is not a submodel, that is a {SUBMODEL_EXTENSION} file")
     if not os.path.isfile(path):
@@ -226,15 +244,21 @@ def load_submodel(path: str) -> Submodel:
         return Submodel(
             path=path,
             system=system,
-            mask=_parse_mask(data.get("mask") or "", os.path.splitext(os.path.basename(path))[0]),
-            initialization_script=data.get("initialization_script") or "",
+            mask=_parse_mask(data.get("mask") or "" if mask is None else mask, os.path.splitext(os.path.basename(path))[0]),
+            initialization_script=data.get("initialization_script") or "" if initialization_script is None else initialization_script,
         )
     except ValueError as e:
         raise ValueError(f"The submodel '{path}' is not valid: {e}") from e
 
 
-def load_submodel_of_block(block_data: Dict[str, Any], variables: Dict[str, Any], directory: str) -> Submodel | None:
-    """The submodel of a block, or None if it was not chosen yet"""
+def get_submodel_path_of_block(block_data: Dict[str, Any], variables: Dict[str, Any], directory: str) -> str | None:
+    """Absolute path of the submodel of a block, or None if it was not chosen yet"""
     value = block_data.get("properties", {}).get(SUBMODEL_PATH_PROPERTY, {}).get("value")
     path = evaluate_property({"type": "file", "value": value or ""}, variables)
-    return load_submodel(make_paths_absolute(path, "file", directory)) if path else None
+    return os.path.abspath(make_paths_absolute(path, "file", directory)) if path else None
+
+
+def load_submodel_of_block(block_data: Dict[str, Any], variables: Dict[str, Any], directory: str) -> Submodel | None:
+    """The submodel of a block, or None if it was not chosen yet"""
+    path = get_submodel_path_of_block(block_data, variables, directory)
+    return load_submodel(path) if path else None

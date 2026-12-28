@@ -29,6 +29,8 @@ class HighLevelBlock:
         self.block_type = block_type
         self.properties = properties
         self.is_in_submodel = False
+        # Path and SubmodelContext of the submodel, when its file is open in the editor
+        self.edited_submodel = None
 
     @classmethod
     def from_dict(

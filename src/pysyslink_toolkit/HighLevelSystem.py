@@ -10,7 +10,7 @@ from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
 from pysyslink_toolkit.logs import get_logger
 from pysyslink_toolkit.submodels.Submodel import (
-    SUBMODEL_LIBRARY, is_submodel_block, load_submodel_of_block, make_paths_absolute
+    SUBMODEL_LIBRARY, is_submodel_block, load_submodel_of_block, make_block_paths_absolute
 )
 
 ports_log = get_logger("ports")
@@ -335,9 +335,7 @@ class HighLevelSystem:
         if len(files) > 1:
             for block in blocks or []:
                 block.is_in_submodel = True
-                # The plugins only know the folder of the model
-                for entry in block.properties.values():
-                    entry["value"] = make_paths_absolute(entry["value"], entry["type"], os.path.dirname(files[-1]))
+                make_block_paths_absolute(block.properties, os.path.dirname(files[-1]))
 
         # parse links
         raw_links = data["links"]

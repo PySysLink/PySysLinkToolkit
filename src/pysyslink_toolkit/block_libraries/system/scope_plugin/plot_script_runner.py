@@ -46,7 +46,13 @@ def describe_error(error: BaseException, script: str) -> str:
 def run(request: dict) -> dict:
     script = request["script"]
     namespace = {}
-    if request["initialization_script"]:
+    if request["submodel"]:
+        # Only imported when it is needed, as it is slow
+        from pysyslink_toolkit.submodels.SubmodelContext import SubmodelContext, get_submodel_variables
+        context = SubmodelContext(**request["submodel"]["context"])
+        namespace.update(get_submodel_variables(request["submodel"]["path"], context, use_block_values=True))
+        plt.close("all")
+    elif request["initialization_script"]:
         namespace.update(runpy.run_path(request["initialization_script"], init_globals={}))
         plt.close("all")
     namespace.update(

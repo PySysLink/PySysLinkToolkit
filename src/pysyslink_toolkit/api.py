@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Sequence
 
 from pysyslink_toolkit.SubsystemRenderInformation import SubsystemRenderInformation
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
-from pysyslink_toolkit.HighLevelSystem import HighLevelSystem, get_flattened_id, load_parameter_environment
+from pysyslink_toolkit.HighLevelSystem import HighLevelSystem, get_flattened_id
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
@@ -22,7 +22,11 @@ from pysyslink_toolkit.compile_system import compile_pslk_to_yaml
 from pysyslink_toolkit.simulate_system import simulate_system
 from pysyslink_toolkit.TextFileManager import load_yaml_file
 from pysyslink_toolkit.subsystems.SubsystemRenderInfoManager import _get_subsystem_render_information
-from pysyslink_toolkit.submodels.Submodel import is_submodel_block, is_submodel_file, load_submodel
+from pysyslink_toolkit.submodels.Submodel import (
+    get_submodel_path_of_block, is_submodel_block, is_submodel_file, load_submodel_of_block, make_block_paths_absolute
+)
+from pysyslink_toolkit.submodels import SubmodelContext as submodel_context
+from pysyslink_toolkit.submodels.SubmodelContext import SubmodelContext
 from pysyslink_toolkit.submodels.SubmodelRenderInformation import get_submodel_render_information
 from pysyslink_toolkit.toolkit_config.ParseToolkitConfig import parse_toolkit_config
 from pysyslink_toolkit.logs import get_logger
@@ -188,29 +192,55 @@ def get_block_palette(
         for block_type in library["blockTypes"]
     ])
 
-def _load_variables(pslk_path: str) -> Dict[str, Any]:
-    """Variables for the blocks of a model, or of a submodel when its parameters have the default values"""
+def _load_variables(pslk_path: str, context: SubmodelContext | None, use_block_values: bool = False) -> Dict[str, Any]:
     if is_submodel_file(pslk_path):
-        submodel = load_submodel(pslk_path)
-        return submodel.get_variables(submodel.get_parameters({}, {}, submodel.directory), {})
-    system_json = load_yaml_file(pslk_path)
-    return load_parameter_environment(pslk_path, system_json.get("initialization_python_script_path"))
+        return submodel_context.get_submodel_variables(pslk_path, context or SubmodelContext(), use_block_values)
+    return submodel_context.load_model_variables(pslk_path)
 
-def get_block_render_information(toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str) -> BlockRenderInformation:
+def _create_block(
+    block_data: Dict[str, Any], variables: Dict[str, Any], pslk_path: str, context: SubmodelContext | None
+) -> HighLevelBlock:
+    block = HighLevelBlock.from_dict(block_data, variables)
+    if is_submodel_file(pslk_path):
+        make_block_paths_absolute(block.properties, os.path.dirname(os.path.abspath(pslk_path)))
+        block.edited_submodel = (os.path.abspath(pslk_path), context or SubmodelContext())
+    return block
+
+def get_submodel_path(block_data: Dict[str, Any], pslk_path: str, context: SubmodelContext | None = None) -> str | None:
+    """
+    Return the absolute path of the file of a submodel block, that may not exist, or None if it is not selected.
+    """
+    return get_submodel_path_of_block(block_data, _load_variables(pslk_path, context), os.path.dirname(os.path.abspath(pslk_path)))
+
+def get_mask_html(pslk_path: str, context: SubmodelContext | None = None) -> str:
+    """
+    Return the html with the variables of the mask and the initialization script of a submodel.
+    """
+    try:
+        return submodel_context.get_mask_html(pslk_path, context or SubmodelContext())
+    except Exception as e:
+        raise BlockHtmlError(str(e)) from e
+
+def get_block_render_information(
+    toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, context: SubmodelContext | None = None
+) -> BlockRenderInformation:
     """
     Return render information for a block.
+
+    If pslk_path is a submodel, the context is where it is used, and its parameters have the default values.
     """
     toolkit_config = parse_toolkit_config(toolkit_config_path)
-    block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
-    parameter_environment_dict = _load_variables(pslk_path)
+    parameter_environment_dict = _load_variables(pslk_path, context)
 
     if is_submodel_block(block_data):
         return get_submodel_render_information(block_data, parameter_environment_dict, pslk_path)
 
-    block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
+    block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
+    block = _create_block(block_data, parameter_environment_dict, pslk_path, context)
     render_log.debug("Block data for render: %s", block_data)
     render_log.debug("Looking for render info on block: %s, %s, %s", block.block_library, block.block_type, block.label)
-    return _get_render_information_for_block(block, pslk_path, block_library_plugins)
+    model_path = context.pslk_path if context and context.pslk_path else pslk_path
+    return _get_render_information_for_block(block, model_path, block_library_plugins)
 
 def _get_render_information_for_block(
     block: HighLevelBlock,
@@ -231,39 +261,61 @@ def _get_render_information_for_block(
             raise RuntimeError(f"Exception while getting block render information: {e}")
     raise RuntimeError(f"No plugin could provide render information for block: {block.block_type}")
 
-def get_subsystem_render_information(toolkit_config_path: str | None, subsystem_data: Dict[str, Any], pslk_path: str) -> SubsystemRenderInformation:
+def get_subsystem_render_information(
+    toolkit_config_path: str | None, subsystem_data: Dict[str, Any], pslk_path: str, context: SubmodelContext | None = None
+) -> SubsystemRenderInformation:
     """
     Return render information for a subsystem.
     """
     toolkit_config = parse_toolkit_config(toolkit_config_path)
-    parameter_environment_dict = _load_variables(pslk_path)
+    parameter_environment_dict = _load_variables(pslk_path, context)
     
     subsystem_render_info = _get_subsystem_render_information(toolkit_config, parameter_environment_dict, subsystem_data, pslk_path)
     return subsystem_render_info
     
 
+def _check_submodel_block(block_data: Dict[str, Any], variables: Dict[str, Any], directory: str) -> None:
+    """Shows the errors of the parameters of a submodel"""
+    try:
+        submodel = load_submodel_of_block(block_data, variables, directory)
+        if submodel is not None:
+            submodel.get_variables(submodel.get_parameters(block_data.get("properties", {}), variables, directory), variables)
+    except Exception as e:
+        raise BlockHtmlError(str(e)) from e
+
 def get_block_html(
-    toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, parent_ids: Sequence[str] = ()
+    toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, parent_ids: Sequence[str] = (),
+    context: SubmodelContext | None = None
 ) -> str:
     """
     Return the html of a block, like the plot of a scope.
 
     parent_ids are the subsystems where the block is, from the outside to the inside. The results of the simulation have
     them as part of the id of the block.
+
+    If pslk_path is a submodel, the context is the block whose results are shown.
     """
+    model_path = pslk_path
+    if context and context.pslk_path and context.block_ids:
+        model_path = context.pslk_path
+        parent_ids = [*context.block_ids, *parent_ids]
     block_data = {**block_data, "id": get_flattened_id(parent_ids, str(block_data["id"]))}
     toolkit_config = parse_toolkit_config(toolkit_config_path)
-    block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
 
-    parameter_environment_dict = _load_variables(pslk_path)
-    
+    parameter_environment_dict = _load_variables(pslk_path, context, use_block_values=True)
+
+    if is_submodel_block(block_data):
+        _check_submodel_block(block_data, parameter_environment_dict, os.path.dirname(os.path.abspath(pslk_path)))
+        return f"No HTML for block {block_data['label']}"
+
+    block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
     try:
-        block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
+        block = _create_block(block_data, parameter_environment_dict, pslk_path, context)
     except ValueError as e:
         raise BlockHtmlError(str(e)) from e
     for plugin in block_library_plugins:
         try:
-            return plugin.get_block_html(block, pslk_path)
+            return plugin.get_block_html(block, model_path)
         except NotImplementedError:
             continue
         except BlockHtmlError:

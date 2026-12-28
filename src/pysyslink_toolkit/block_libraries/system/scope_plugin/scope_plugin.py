@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 import subprocess
@@ -14,6 +15,7 @@ from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 
 from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_html import figure_to_html
 from pysyslink_toolkit.logs import get_logger
+from pysyslink_toolkit.submodels.Submodel import is_submodel_file
 
 log = get_logger("render")
 
@@ -45,6 +47,8 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
         return LowLevelBlockStructure(blocks, [], port_map)
 
     def _get_block_html(self, high_level_block, pslk_path):
+        if is_submodel_file(pslk_path):
+            return "The results are the ones of a model. Choose where the submodel is used, in its context, to see them."
         with open(pslk_path, "r") as f:
             system_json = json.load(f)
 
@@ -69,7 +73,7 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             if not any(signal["time"] for signal in signals):
                 return "There is no data for this scope. Run the simulation to see the plot."
             script = self._get_property_value(high_level_block, "PlotScript", "")
-            return self._run_script(script, signals, plot_format, system_json, pslk_path)
+            return self._run_script(script, signals, plot_format, system_json, pslk_path, high_level_block.edited_submodel)
         return self._default_plot(signals, plot_format)
 
     @staticmethod
@@ -83,7 +87,7 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             axes.legend()
         return figure_to_html(axes.figure, plot_format)
 
-    def _run_script(self, script, signals, plot_format, system_json, pslk_path):
+    def _run_script(self, script, signals, plot_format, system_json, pslk_path, edited_submodel):
         # In another process, so that an endless loop does not block the server
         model_directory = os.path.dirname(os.path.abspath(pslk_path))
         initialization_script = system_json.get("initialization_python_script_path")
@@ -93,6 +97,9 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             "format": plot_format,
             "initialization_script":
                 os.path.join(model_directory, initialization_script) if initialization_script else None,
+            "submodel": {
+                "path": edited_submodel[0], "context": dataclasses.asdict(edited_submodel[1])
+            } if edited_submodel else None,
             "timeout": self._SCRIPT_TIMEOUT,
         }
         with tempfile.TemporaryDirectory() as directory:

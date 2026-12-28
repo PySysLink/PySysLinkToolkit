@@ -51,7 +51,7 @@ blockLibraries:
             defaultValue: ""
             type: file
             label: Submodel
-            description: File with the submodel
+            description: File with the submodel. Its parameters appear when the change is applied.
             filters:
               Submodels: [spslk]
       - name: subsystem
