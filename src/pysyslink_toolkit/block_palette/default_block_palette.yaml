@@ -86,6 +86,7 @@ categories:
       - name: Subsystems
         blocks:
           - subsystems_library/subsystem
+          - subsystems_library/submodel
           - subsystems_library/input_port
           - subsystems_library/output_port
 

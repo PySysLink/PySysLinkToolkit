@@ -44,6 +44,19 @@ def create_subsystem(subsystem_id, inputs, outputs, blocks, links):
     }
 
 
+def create_submodel_block(block_id, path, inputs, outputs, **parameters):
+    return create_block(block_id, "subsystems_library", "submodel", inputs, outputs, SubmodelPath=("file", path), **parameters)
+
+
+def write_submodel(path: Path, blocks, links, mask="", initialization_script="", subsystems=()):
+    submodel = {
+        "version": 1, "blocks": blocks, "links": links, "subsystems": list(subsystems),
+        "mask": mask, "initialization_script": initialization_script,
+    }
+    path.write_text(json.dumps(submodel))
+    return submodel
+
+
 def create_system(blocks, links, subsystems=()):
     return {
         "version": 1, "simulation_configuration": "options.yaml", "toolkit_configuration_path": "toolkit_config.yaml",

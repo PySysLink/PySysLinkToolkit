@@ -6,11 +6,11 @@ import pathlib
 import runpy
 import traceback
 import yaml
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Sequence
 
 from pysyslink_toolkit.SubsystemRenderInformation import SubsystemRenderInformation
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
-from pysyslink_toolkit.HighLevelSystem import HighLevelSystem, load_parameter_environment
+from pysyslink_toolkit.HighLevelSystem import HighLevelSystem, get_flattened_id, load_parameter_environment
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
@@ -22,6 +22,8 @@ from pysyslink_toolkit.compile_system import compile_pslk_to_yaml
 from pysyslink_toolkit.simulate_system import simulate_system
 from pysyslink_toolkit.TextFileManager import load_yaml_file
 from pysyslink_toolkit.subsystems.SubsystemRenderInfoManager import _get_subsystem_render_information
+from pysyslink_toolkit.submodels.Submodel import is_submodel_block, is_submodel_file, load_submodel
+from pysyslink_toolkit.submodels.SubmodelRenderInformation import get_submodel_render_information
 from pysyslink_toolkit.toolkit_config.ParseToolkitConfig import parse_toolkit_config
 from pysyslink_toolkit.logs import get_logger
 
@@ -186,18 +188,25 @@ def get_block_palette(
         for block_type in library["blockTypes"]
     ])
 
+def _load_variables(pslk_path: str) -> Dict[str, Any]:
+    """Variables for the blocks of a model, or of a submodel when its parameters have the default values"""
+    if is_submodel_file(pslk_path):
+        submodel = load_submodel(pslk_path)
+        return submodel.get_variables(submodel.get_parameters({}, {}, submodel.directory), {})
+    system_json = load_yaml_file(pslk_path)
+    return load_parameter_environment(pslk_path, system_json.get("initialization_python_script_path"))
+
 def get_block_render_information(toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str) -> BlockRenderInformation:
     """
     Return render information for a block.
     """
     toolkit_config = parse_toolkit_config(toolkit_config_path)
     block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
-    system_json = load_yaml_file(pslk_path)
+    parameter_environment_dict = _load_variables(pslk_path)
 
-    parameter_environment_dict = load_parameter_environment(
-        pslk_path, system_json.get("initialization_python_script_path")
-    )
-    
+    if is_submodel_block(block_data):
+        return get_submodel_render_information(block_data, parameter_environment_dict, pslk_path)
+
     block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)
     render_log.debug("Block data for render: %s", block_data)
     render_log.debug("Looking for render info on block: %s, %s, %s", block.block_library, block.block_type, block.label)
@@ -227,25 +236,26 @@ def get_subsystem_render_information(toolkit_config_path: str | None, subsystem_
     Return render information for a subsystem.
     """
     toolkit_config = parse_toolkit_config(toolkit_config_path)
-    system_json = load_yaml_file(pslk_path)
-
-    parameter_environment_dict = load_parameter_environment(
-        pslk_path, system_json.get("initialization_python_script_path")
-    )
+    parameter_environment_dict = _load_variables(pslk_path)
     
     subsystem_render_info = _get_subsystem_render_information(toolkit_config, parameter_environment_dict, subsystem_data, pslk_path)
     return subsystem_render_info
     
 
-def get_block_html(toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str) -> str:
+def get_block_html(
+    toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, parent_ids: Sequence[str] = ()
+) -> str:
+    """
+    Return the html of a block, like the plot of a scope.
+
+    parent_ids are the subsystems where the block is, from the outside to the inside. The results of the simulation have
+    them as part of the id of the block.
+    """
+    block_data = {**block_data, "id": get_flattened_id(parent_ids, str(block_data["id"]))}
     toolkit_config = parse_toolkit_config(toolkit_config_path)
     block_library_plugins = load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
 
-    system_json = load_yaml_file(pslk_path)
-
-    parameter_environment_dict = load_parameter_environment(
-        pslk_path, system_json.get("initialization_python_script_path")
-    )
+    parameter_environment_dict = _load_variables(pslk_path)
     
     try:
         block = HighLevelBlock.from_dict(block_data, parameter_environment_dict)

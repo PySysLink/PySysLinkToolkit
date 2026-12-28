@@ -10,6 +10,7 @@ from pysyslink_toolkit.api import (
     compile_system,
     compile_and_run_simulation
 )
+from pysyslink_toolkit.submodels.Submodel import is_submodel_file
 from pysyslink_toolkit.logs import TOPICS, LogOptions, configure_logging, get_logger
 
 config_log = get_logger("config")
@@ -116,6 +117,8 @@ def get_log_options(args: argparse.Namespace) -> LogOptions:
 
 def run_command(args: argparse.Namespace):
     pslk_path = resolve_absolute_path(args.pslk)
+    if is_submodel_file(pslk_path):
+        raise RuntimeError(f"'{args.pslk}' is a submodel, that can only be simulated as part of a model")
     toolkit_path = get_toolkit_config_path(pslk_path)
     output_yaml = get_output_yaml_path(pslk_path)
 

@@ -2,9 +2,6 @@ import os
 from typing import Any, Dict, List
 import yaml
 
-from pysyslink_toolkit import HighLevelSystem
-from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
-
 
 def _resolve_single_path(p: str, config_dir: str) -> str:
     if p is None:

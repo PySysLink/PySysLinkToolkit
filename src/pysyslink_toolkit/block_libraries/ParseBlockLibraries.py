@@ -28,6 +28,13 @@ from pysyslink_toolkit.logs import get_logger
 
 log = get_logger("libraries")
 
+DACITE_CONFIG = Config(
+    cast=[BlockLibraryPluginType, BlockShape],
+    type_hooks={
+        PortType: PortType.from_dict
+    }
+)
+
 
 # Options of the property editor that can be written next to the type of a configuration value, or in its metadata
 _PROPERTY_METADATA_KEYS = (
@@ -35,7 +42,7 @@ _PROPERTY_METADATA_KEYS = (
 )
 
 
-def _normalize_block_type(block_type_dict: dict) -> dict:
+def normalize_block_type(block_type_dict: dict) -> dict:
     """Prepare block type dict so it matches BlockTypeConfig."""
 
     config_values = block_type_dict.get("configurationValues", [])
@@ -65,14 +72,14 @@ def _normalize_plugin_dict(data: dict) -> dict:
     plugin_type = data.get("pluginType")
 
     for i, common_block_type in enumerate(data.get("commonBlocks", [])):
-        data["commonBlocks"][i] = _normalize_block_type(common_block_type)
+        data["commonBlocks"][i] = normalize_block_type(common_block_type)
 
     for library in data.get("blockLibraries", []):
         if plugin_type is not None and "pluginType" not in library:
             library["pluginType"] = plugin_type
 
         for i, block_type in enumerate(library.get("blockTypes", [])):
-            library["blockTypes"][i] = _normalize_block_type(block_type)
+            library["blockTypes"][i] = normalize_block_type(block_type)
 
     return data
 
@@ -248,13 +255,6 @@ def _parse_block_library_configs_from_paths(paths: List[str]) -> List[BlockLibra
                 yaml_files.append(file_path)
                 seen_yaml_paths.add(canonical_path)
     
-    dacite_config = Config(
-        cast=[BlockLibraryPluginType, BlockShape],
-        type_hooks={
-            PortType: PortType.from_dict
-        }
-    )
-
     for file_path in yaml_files:
         data = load_yaml_file(file_path)
 
@@ -264,7 +264,7 @@ def _parse_block_library_configs_from_paths(paths: List[str]) -> List[BlockLibra
             plugin = from_dict(
                 data_class=BlockLibraryPluginConfig,
                 data=data,
-                config=dacite_config
+                config=DACITE_CONFIG
             )
             plugin.yaml_filename = file_path
         except Exception as e:

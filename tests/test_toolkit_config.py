@@ -29,3 +29,8 @@ def test_plugins_are_found_from_any_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     libraries = [library.name for library in api.get_available_block_libraries(config_path)]
     assert "dummy_library" in libraries and "neuron_library" in libraries
+
+
+def test_without_a_configuration_file():
+    assert parse_toolkit_config(None).plugin_paths == []
+    assert "subsystems_library" in [library.name for library in api.get_available_block_libraries(None)]

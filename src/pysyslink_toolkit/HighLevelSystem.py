@@ -5,12 +5,23 @@ import json
 import os
 import runpy
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
 from pysyslink_toolkit.logs import get_logger
+from pysyslink_toolkit.submodels.Submodel import (
+    SUBMODEL_LIBRARY, is_submodel_block, load_submodel_of_block, make_paths_absolute
+)
 
 ports_log = get_logger("ports")
+
+
+def get_flattened_id(parent_ids: Sequence[str], element_id: str) -> str:
+    """
+    Id in the compiled system of an element that is inside of subsystems or submodels, given from the outside to the inside.
+    """
+    return "_".join([*parent_ids, element_id])
+
 
 # runpy.run_path is not thread safe, and the editor server uses several threads
 _run_path_lock = threading.Lock()
@@ -186,8 +197,9 @@ class SubsystemData:
     def from_dict(
         cls,
         data: Dict[str, Any],
-        parameter_environment_namespace: Dict[str, Any]
-    ) -> "HighLevelBlock":
+        parameter_environment_namespace: Dict[str, Any],
+        files: Tuple[str, ...] = (),
+    ) -> "SubsystemData":
         # Required fields validation
         required_fields = [
             "id", "label", "inputPorts", "outputPorts", "inputPortTypes", "outputPortTypes",
@@ -209,7 +221,7 @@ class SubsystemData:
             raise ValueError(f"Invalid type for one of the HighLevelBlock fields: {e}")
 
         raw_json_data = data["jsonData"]
-        json_data = HighLevelSystem.from_dict(raw_json_data, parameter_environment_namespace)
+        json_data = HighLevelSystem.from_dict(raw_json_data, parameter_environment_namespace, files)
 
         return cls(
             id=block_id,
@@ -218,6 +230,45 @@ class SubsystemData:
             input_port_types=input_port_types,
             output_ports=output_ports,
             output_port_types=output_port_types,
+            json_data=json_data,
+        )
+
+    @classmethod
+    def from_submodel_block(
+        cls,
+        data: Dict[str, Any],
+        parameter_environment_namespace: Dict[str, Any],
+        files: Tuple[str, ...],
+    ) -> "SubsystemData":
+        """The submodel of a block, as a subsystem whose variables are its own ones"""
+        label = str(data["label"])
+        if not files:
+            raise ValueError(f"The submodel '{label}' needs the path of the file where it is used")
+        directory = os.path.dirname(files[-1])
+        try:
+            submodel = load_submodel_of_block(data, parameter_environment_namespace, directory)
+            if submodel is None:
+                raise ValueError("its file is not selected")
+            real_path = os.path.realpath(submodel.path)
+            if real_path in files:
+                names = [os.path.basename(path) for path in (*files[files.index(real_path):], real_path)]
+                raise ValueError(f"a submodel can not contain itself: {' > '.join(names)}")
+            parameters = submodel.get_parameters(data.get("properties", {}), parameter_environment_namespace, directory)
+            variables = submodel.get_variables(parameters, parameter_environment_namespace)
+            json_data = HighLevelSystem.from_dict(submodel.system, variables, (*files, real_path))
+        except Exception as e:
+            raise ValueError(f"In the submodel '{label}': {e}") from e
+
+        def get_port_types(number: int) -> List[PortType]:
+            return [PortType(port_category=PortCategory.inherited) for _ in range(number)]
+
+        return cls(
+            id=str(data["id"]),
+            label=label,
+            input_ports=len(submodel.input_labels),
+            input_port_types=get_port_types(len(submodel.input_labels)),
+            output_ports=len(submodel.output_labels),
+            output_port_types=get_port_types(len(submodel.output_labels)),
             json_data=json_data,
         )
 
@@ -256,7 +307,12 @@ class HighLevelSystem:
         cls,
         data: Dict[str, Any],
         parameter_environment_namespace: Dict[str, Any],
-    ) -> Tuple["HighLevelSystem"]:
+        files: Tuple[str, ...] = (),
+    ) -> "HighLevelSystem":
+        """
+        Args:
+            files: Real path of the model, followed by the ones of the submodels where this system is, if any.
+        """
         required = [
             "simulation_configuration",
             "initialization_python_script_path",
@@ -270,11 +326,18 @@ class HighLevelSystem:
             raise ValueError(f"Missing fields in HighLevelSystem: {', '.join(missing)}, raw json: {data}")
         # parse blocks
         raw_blocks = data["blocks"]
+        raw_submodel_blocks = [b for b in raw_blocks or [] if is_submodel_block(b)]
         blocks = (
-            [HighLevelBlock.from_dict(b, parameter_environment_namespace) for b in raw_blocks]
+            [HighLevelBlock.from_dict(b, parameter_environment_namespace) for b in raw_blocks if not is_submodel_block(b)]
             if raw_blocks is not None
             else None
         )
+        if len(files) > 1:
+            for block in blocks or []:
+                block.is_in_submodel = True
+                # The plugins only know the folder of the model
+                for entry in block.properties.values():
+                    entry["value"] = make_paths_absolute(entry["value"], entry["type"], os.path.dirname(files[-1]))
 
         # parse links
         raw_links = data["links"]
@@ -286,11 +349,14 @@ class HighLevelSystem:
 
         raw_subsystems = data["subsystems"]
         subsystems = (
-            [SubsystemData.from_dict(s, parameter_environment_namespace) for s in raw_subsystems]
+            [SubsystemData.from_dict(s, parameter_environment_namespace, files) for s in raw_subsystems]
             if raw_subsystems is not None
             else None
         )
-
+        if raw_submodel_blocks:
+            subsystems = (subsystems or []) + [
+                SubsystemData.from_submodel_block(b, parameter_environment_namespace, files) for b in raw_submodel_blocks
+            ]
 
         return cls(
             simulation_configuration=data["simulation_configuration"],
@@ -321,7 +387,8 @@ class HighLevelSystem:
         parameter_environment_namespace = load_parameter_environment(
             reference_path_or_file, data["initialization_python_script_path"]
         )
-        return (HighLevelSystem.from_dict(data, parameter_environment_namespace), parameter_environment_namespace)
+        files = (os.path.realpath(reference_path_or_file),)
+        return (HighLevelSystem.from_dict(data, parameter_environment_namespace, files), parameter_environment_namespace)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -337,7 +404,7 @@ class HighLevelSystem:
     def _prefix_ids(self, prefix: str):
 
         def rename(id: str) -> str:
-            return f"{prefix}_{id}"
+            return get_flattened_id([prefix], id)
 
         for block in self.blocks:
             block.id = rename(block.id)
@@ -395,7 +462,7 @@ class HighLevelSystem:
 
         for block in inner.blocks:
 
-            if block.block_library != "subsystems_library":
+            if block.block_library != SUBMODEL_LIBRARY:
                 continue
 
             port = int(block.properties["PortIndex"]["value"])
@@ -418,7 +485,7 @@ class HighLevelSystem:
 
             if len(outer_links) != 1:
                 raise ValueError(
-                    f"Subsystem input {port} must have exactly one incoming link."
+                    f"Input '{input_block.label}' ({port}) of '{subsystem.label}' must have exactly one incoming link."
                 )
 
             outer = outer_links[0]
@@ -431,7 +498,7 @@ class HighLevelSystem:
 
             if len(produced) != 1:
                 raise ValueError(
-                    f"input_port {input_block.id} must have one outgoing link."
+                    f"The input port '{input_block.label}' inside of '{subsystem.label}' must have one outgoing link."
                 )
 
             inner_link = produced[0]
@@ -460,7 +527,7 @@ class HighLevelSystem:
 
             if len(producer) != 1:
                 raise ValueError(
-                    f"output_port {output_block.id} must have one incoming link."
+                    f"The output port '{output_block.label}' inside of '{subsystem.label}' must have one incoming link."
                 )
 
             producer = producer[0]
@@ -493,7 +560,7 @@ class HighLevelSystem:
         inner.blocks = [
             b for b in inner.blocks
             if not (
-                b.block_library == "subsystems_library"
+                b.block_library == SUBMODEL_LIBRARY
                 and b.block_type in ("input_port", "output_port")
             )
         ]

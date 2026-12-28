@@ -42,6 +42,18 @@ blockLibraries:
           - name: PortIndex
             defaultValue: 0
             type: int
+      - name: submodel # The ports, the text and the rest of the properties are the ones of its file
+        inputPortNumber: 0
+        outputPortNumber: 0
+        blockText: Submodel
+        configurationValues:
+          - name: SubmodelPath
+            defaultValue: ""
+            type: file
+            label: Submodel
+            description: File with the submodel
+            filters:
+              Submodels: [spslk]
       - name: subsystem
         inputPortNumber: 0
         inputPortTypes:

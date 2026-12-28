@@ -18,7 +18,12 @@ _LITERAL_STRING_PROPERTY_TYPES = {
     "color",
     "json",
 }
+# In the rest of the literals, like the code, ${...} can be part of the text
+_TEXT_EXPRESSION_PROPERTY_TYPES = {"string", "enum", "file", "directory", "color"}
+_PATH_PROPERTY_TYPES = {"file", "directory"}
 _NUMBER_TYPES = {"int", "float", "double"}
+# $${ is the text ${, instead of the start of an expression
+_TEXT_EXPRESSION = re.compile(r"\$\$\{|\$\{([^{}]*)\}")
 
 # Available on every expression. The variables of the initialization script with the same name take precedence.
 _DEFAULT_NAMES: Dict[str, Any] = {
@@ -48,6 +53,19 @@ _DEFAULT_NAMES: Dict[str, Any] = {
 
 def _is_literal(property_type: str) -> bool:
     return property_type in _LITERAL_STRING_PROPERTY_TYPES or property_type.startswith(("enum(", "options("))
+
+
+def _accepts_text_expressions(property_type: str) -> bool:
+    return property_type in _TEXT_EXPRESSION_PROPERTY_TYPES or property_type.startswith(("enum(", "options("))
+
+
+def is_path(property_type: str) -> bool:
+    """If the value is a path or a list of them"""
+    return (_get_element_type(property_type) or property_type) in _PATH_PROPERTY_TYPES
+
+
+def has_text_expression(text: str) -> bool:
+    return "${" in text
 
 
 def _get_element_type(property_type: str) -> str | None:
@@ -88,6 +106,33 @@ def _evaluate_elements(value: Any, element_type: str, names: Dict[str, Any]) -> 
         raise ValueError(f"'{value}': {e}") from e
 
 
+def _evaluate_text(value: Any, names: Dict[str, Any]) -> Any:
+    """A text is written as it is, so its expressions have to be inside of ${}"""
+    if isinstance(value, (list, tuple)):
+        return [_evaluate_text(element, names) for element in value]
+    if not isinstance(value, str):
+        return value
+
+    def evaluate(match: re.Match) -> str:
+        expression = match.group(1)
+        if expression is None:
+            return "${"
+        try:
+            return str(_evaluate(expression, "string", names))
+        except Exception as e:
+            raise ValueError(f"'${{{expression}}}': {e}") from e
+
+    return _TEXT_EXPRESSION.sub(evaluate, value)
+
+
+def _check_options(value: Any, options: Any) -> None:
+    """The editor only offers the options, but it does not know the result of the expressions."""
+    names = [option.get("value") if isinstance(option, dict) else option for option in options or []]
+    for element in value if isinstance(value, list) else [value]:
+        if names and element not in names:
+            raise ValueError(f"the result must be one of {', '.join(map(str, names))}, but it is {element!r}")
+
+
 def _check_numbers(value: Any, number_type: str, limits: Dict[str, Any]) -> Any:
     """The editor does the same checks for the numbers, but it does not know the result of the expressions."""
     if isinstance(value, (list, tuple)):
@@ -116,14 +161,22 @@ def evaluate_property(entry: Dict[str, Any], variables: Dict[str, Any]) -> Any:
     Value of a property, after evaluating its expressions with the variables of the initialization script.
 
     The whole value can be an expression, and also each one of the elements of the numeric arrays and matrices.
+    In the texts, enumerations and paths, the expressions are inside of ${}.
     """
     value = entry["value"]
     property_type = entry["type"]
     element_type = _get_element_type(property_type)
-    if not _contains_text(value) or _is_literal(property_type):
+    if not _contains_text(value):
         return value
 
     names = {**_DEFAULT_NAMES, **variables}
+    if _accepts_text_expressions(element_type or property_type):
+        result = _evaluate_text(value, names)
+        if result != value and (element_type or property_type) == "enum":
+            _check_options(result, entry.get("options") or (entry.get("metadata") or {}).get("options"))
+        return result
+    if _is_literal(property_type):
+        return value
     if isinstance(value, str):
         value = _evaluate(value, property_type, names)
     if element_type is not None and _has_expressions(element_type):

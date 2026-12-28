@@ -10,6 +10,8 @@ from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelLink
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths
 from pysyslink_toolkit.TextFileManager import _load_toolkit_config, load_yaml_file
 from pysyslink_toolkit.HighLevelSystem import HighLevelSystem
+from pysyslink_toolkit.PortType import PortType
+from pysyslink_toolkit.submodels.Submodel import is_submodel_file
 from pysyslink_toolkit.toolkit_config.ParseToolkitConfig import parse_toolkit_config
 from pysyslink_toolkit.logs import get_logger
 
@@ -23,6 +25,25 @@ def compile_high_level_block(block: HighLevelBlock, plugins: list[BlockLibraryPl
         except NotImplementedError:
             continue
     raise RuntimeError(f"No plugin could compile block: {block.block_type}")
+
+def update_ports(block: HighLevelBlock, plugins: list[BlockLibraryPluginConfig], pslk_path: str) -> None:
+    """
+    Get the ports of a block again. The ones in the file of a submodel are for the default values of its parameters.
+    """
+    for plugin in plugins:
+        try:
+            information = plugin.get_block_render_information(block, pslk_path)
+        except NotImplementedError:
+            continue
+        except Exception as e:
+            raise ValueError(f"Error getting the ports of block '{block.label}': {e}") from e
+        # Copies, as the propagation of the types changes them
+        block.input_ports = information.input_ports
+        block.input_port_types = [PortType.from_dict(port.to_dict()) for port in information.input_port_types]
+        block.output_ports = information.output_ports
+        block.output_port_types = [PortType.from_dict(port.to_dict()) for port in information.output_port_types]
+        return
+    raise RuntimeError(f"No plugin could get the ports of block: {block.block_type}")
 
 def format_property_value(prop_type, value):
     try:
@@ -52,6 +73,9 @@ def serialize_block(block: LowLevelBlock) -> dict:
     return d
 
 def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str, output_yaml_path: str):
+    if is_submodel_file(pslk_path):
+        raise ValueError(f"'{pslk_path}' is a submodel, that can only be simulated as part of a model")
+
     # Load the .pslk file (JSON)
     system_json = load_yaml_file(pslk_path)
 
@@ -61,6 +85,9 @@ def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str, output_yaml_p
 
     high_level_system, parameter_environment_namespace = HighLevelSystem.from_dict_file(pslk_path, system_json)
     high_level_system.flatten_subsystems()
+    for block in high_level_system.blocks:
+        if block.is_in_submodel:
+            update_ports(block, block_library_plugins, pslk_path)
     high_level_system.propagate_and_validate_port_types()
 
     # Compile each high-level block

@@ -72,6 +72,19 @@ def paths(html):
     return re.findall(r'<path d="([^"]+)" clip-path', html)
 
 
+def test_scope_inside_of_subsystems(model):
+    """The compiled block has the ids of the subsystems"""
+    output = json.loads(model.output.read_text())["Displays"]
+    model.output.write_text(json.dumps({"Displays": {
+        name.replace("/scope", "/outer_inner_scope"): display for name, display in output.items()
+    }}))
+    block = model.block(PlotFormat="static")
+    html = pysyslink_toolkit.get_block_html(model.config, block, str(model.path), ["outer", "inner"])
+    assert len(paths(html)) == 2
+    assert not paths(pysyslink_toolkit.get_block_html(model.config, block, str(model.path)))
+    assert block["id"] == "scope"
+
+
 def test_default_script_draws_the_default_plot(model):
     default = model.html()
     assert len(paths(default)) == 2

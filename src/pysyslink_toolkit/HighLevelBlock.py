@@ -28,6 +28,7 @@ class HighLevelBlock:
         self.block_library = block_library
         self.block_type = block_type
         self.properties = properties
+        self.is_in_submodel = False
 
     @classmethod
     def from_dict(

@@ -34,9 +34,18 @@ def evaluate(property_type, value, variables=None, **options):
     ("string[]", ["k", "v(out)"], ["k", "v(out)"]),
     ("enum[]", ["double"], ["double"]),
     ("enum(FullySupportedSignalValueType)", "double", "double"),
+    # Except for the parts inside of ${}
+    ("string", "${n}", "3"),
+    ("string", "a_${n + 1}_${text}", "a_4_int"),
+    ("string", "$${n} $n {n}", "${n} $n {n}"),
+    ("string[]", ["${text}", "n"], ["int", "n"]),
+    ("enum", "${text}", "int"),
+    ("enum(FullySupportedSignalValueType)", "${text}", "int"),
+    ("file", "data/${text}.csv", "data/int.csv"),
+    ("code", "${n}", "${n}"),
 ])
 def test_expressions(property_type, value, expected):
-    result = evaluate(property_type, value, {"k": 2.5, "n": 3})
+    result = evaluate(property_type, value, {"k": 2.5, "n": 3, "text": "int"})
     assert result == expected
     assert type(result) is type(expected)
 
@@ -55,6 +64,8 @@ def test_functions_and_precedence_of_the_script_variables():
     ("int", "5/2", {}, "must be an integer"),
     ("int", "inf", {}, "must be an integer"),
     ("int", "1 - 1", {"min": 1}, "at least 1"),
+    ("string", "a${missing}", {}, r"'\$\{missing\}': name 'missing' is not defined"),
+    ("enum", "${'c'}", {"options": ["a", {"label": "B", "value": "b"}]}, "must be one of a, b, but it is 'c'"),
     ("int[]", ["3"], {"metadata": {"max": 2}}, "at most 2"),
 ])
 def test_errors(property_type, value, options, message):

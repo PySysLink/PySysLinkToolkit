@@ -137,14 +137,14 @@ def test_block_html(tmp_path):
         api.get_block_html(config_path, dummy("a", Value=("double", "missing")), str(path))
 
 
-def run_cli(tmp_path, command, simulator, *arguments):
+def run_cli(tmp_path, command, simulator, *arguments, file="system.pslk"):
     """Runs the command line interface with a script instead of the simulator"""
     path = tmp_path / "bin" / "PySysLinkBase"
     path.parent.mkdir(exist_ok=True)
     path.write_text(f"#!/bin/sh\n{simulator}\n")
     path.chmod(0o755)
     return subprocess.run(
-        [sys.executable, "-m", "pysyslink_toolkit.cli", command, *arguments, "system.pslk"], cwd=tmp_path, capture_output=True, text=True,
+        [sys.executable, "-m", "pysyslink_toolkit.cli", command, *arguments, file], cwd=tmp_path, capture_output=True, text=True,
         env={**os.environ, "PATH": f"{path.parent}{os.pathsep}{os.environ['PATH']}"},
     )
 
@@ -180,6 +180,15 @@ def test_wrong_log_arguments(tmp_path):
     write_system(tmp_path, create_system([dummy("a")], []))
     assert run_cli(tmp_path, "run", "exit 0", "--verbose").returncode != 0
     assert run_cli(tmp_path, "run", "exit 0", "--extra-verbose", "--verbose", "ports").returncode != 0
+
+
+def test_submodels_can_not_be_simulated(tmp_path):
+    path = write_system(tmp_path, create_system([], []))
+    path.rename(tmp_path / "system.spslk")
+    result = run_cli(tmp_path, "run", "exit 0", file="system.spslk")
+    assert result.returncode == 1
+    assert "'system.spslk' is a submodel, that can only be simulated as part of a model" in result.stderr
+    assert "only be simulated as part" in api.compile_system(None, str(tmp_path / "system.spslk"), str(tmp_path / "output.yaml"))
 
 
 def test_silent(tmp_path):
