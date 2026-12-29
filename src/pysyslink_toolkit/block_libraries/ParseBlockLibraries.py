@@ -1,10 +1,9 @@
-from ast import Dict
 from copy import deepcopy
 import importlib
 from importlib import resources
 import inspect
 import pathlib
-from typing import Any, List
+from typing import Any, Dict, List, Tuple
 import os
 import glob
 import yaml
@@ -238,6 +237,19 @@ def _solve_single_block_with_common(block: BlockTypeConfig, common_map: dict[str
     return solved
 
 
+# The definitions of the plugins that were read, with the time and the size of their files. The editor needs the plugins
+# for each block that it draws, and reading these files is most of the time of loading them.
+_definitions: Dict[str, Tuple[Tuple[int, int], Dict[str, Any]]] = {}
+
+
+def _load_plugin_definition(file_path: str) -> Dict[str, Any]:
+    status = os.stat(file_path)
+    version = (status.st_mtime_ns, status.st_size)
+    if file_path not in _definitions or _definitions[file_path][0] != version:
+        _definitions[file_path] = (version, load_yaml_file(file_path))
+    return deepcopy(_definitions[file_path][1])  # The configurations are modified after reading them
+
+
 def _parse_block_library_configs_from_paths(paths: List[str]) -> List[BlockLibraryPluginConfig]:
 
     plugin_configs: List[BlockLibraryPluginConfig] = []
@@ -256,7 +268,7 @@ def _parse_block_library_configs_from_paths(paths: List[str]) -> List[BlockLibra
                 seen_yaml_paths.add(canonical_path)
     
     for file_path in yaml_files:
-        data = load_yaml_file(file_path)
+        data = _load_plugin_definition(file_path)
 
         data = _normalize_plugin_dict(data)
 
