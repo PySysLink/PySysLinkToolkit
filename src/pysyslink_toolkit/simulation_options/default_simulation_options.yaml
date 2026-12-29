@@ -1,0 +1,108 @@
+# Options of the simulations, with their default values.
+#
+# A model does not need a file of options. To change some of them, write only those ones in a file named
+# simulation_options.yaml in the folder of the model, or in any other file that is selected in the model:
+#
+#   StopTime: 20
+#
+# The options that are not in the file, or that do not have a value, are the ones of this file.
+#
+# The relative paths are relative to the folder of the model. The options inside of SolversConfiguration and
+# PluginConfiguration are read by the solvers and the plugins, and need their type between brackets.
+
+# Interval to simulate, in seconds
+StartTime: 0
+StopTime: 10
+
+# Simulate at the speed of a clock, instead of as fast as possible. With a multiplier of 2, it goes twice as fast as the
+# clock.
+RunInNaturalTime: false
+NaturalTimeSpeedMultiplier: 1
+
+
+# ---------- Results ----------
+
+# Write the results in a JSON file at the end of the simulation. The scopes read them from it.
+SaveToJson: true
+# By default, <name of the model>_simulation_output.json
+OutputJsonFile:
+
+# Write the results in a HDF5 file during the simulation. It needs the name of the file.
+SaveToFileContinuously: false
+HDF5FileName:
+
+# Keep the results in memory. The JSON file needs it. It can be disabled for long simulations that are saved in HDF5.
+SaveToVectors: true
+
+# More signals to save, apart from the ones of the scopes and displays. Each one is
+# [id of the low level block, input or output, index of the port], for example [my_gain, output, 0]
+BlockIdsInputOrOutputAndIndexesToLog: []
+
+
+# ---------- Solvers ----------
+
+# The solver for the continuous blocks. "default" is used for all of them, except for the ones whose
+# ContinuousSampleTimeGroup has its own solver here, with the number of the group as its name:
+#
+#   SolversConfiguration:
+#     default:
+#       RelativeTolerance[double]: 1.0e-6
+#     2:
+#       ControlledSolver[string]: rosenbrock4_controller
+#
+# The options that a solver does not have are the ones of this file.
+SolversConfiguration:
+  default:
+    # odeint:        variable step, with the method of ControlledSolver
+    # EulerForward:  fixed step of FirstTimeStep
+    # EulerBackward: fixed step of FirstTimeStep, implicit
+    Type[string]: odeint
+
+    # Only for odeint:
+    #   runge_kutta_dopri5:      for most of the systems, like ode45 of Matlab
+    #   runge_kutta_cash_karp54: similar to the previous one
+    #   runge_kutta_fehlberg78:  higher order, for smooth systems with small tolerances
+    #   rosenbrock4_controller:  implicit, for stiff systems, that need too many steps with the other ones
+    ControlledSolver[string]: runge_kutta_dopri5
+    AbsoluteTolerance[double]: 1.0e-8
+    RelativeTolerance[double]: 1.0e-8
+
+    # Only for EulerBackward, the iterations to solve each step
+    MaximumIterations[double]: 50
+    Tolerance[double]: 1.0e-6
+
+    # In seconds. The solvers with a fixed step use the first one in all the simulation, so they need a larger one.
+    FirstTimeStep[double]: 1.0e-6
+    MaximumTimeStep[double]: .inf
+
+    # Find the instant when something changes suddenly, like a switch or a saturation, with this tolerance in seconds
+    ActivateEvents[bool]: true
+    EventTolerance[double]: 1.0e-6
+
+
+# ---------- Continuous and discrete blocks ----------
+
+# When a continuous block and a discrete one are connected without a conversion block between them, the solver stops at the
+# samples of the discrete one, as with the conversion block.
+AutomaticRateTransitions: true
+# Only without AutomaticRateTransitions. Those connections are an error, or if it is false, the result depends on the steps
+# of the solver.
+FailOnMixedRateTransition: true
+
+
+# ---------- Plugins ----------
+
+# Folders with the plugins of the simulation engine. By default, the ones installed with it:
+# <installation>/lib/pysyslink_plugins/block_type_supports
+PluginDirs:
+
+# The configuration of each plugin. These are the ones of the plugins installed with the engine.
+PluginConfiguration:
+  # Folder with the libraries of C++ blocks. By default, <installation>/lib/pysyslink_plugins
+  BasicCppSupport/libraryPluginPath[string]:
+  # Python of the Python blocks. By default, the newest one that is installed. For example "3.12"
+  BasicPythonSupport/pythonVersion[string]:
+  # Virtual environment of the Python blocks
+  BasicPythonSupport/pythonEnvironment[string]:
+  # Folders where the Python blocks can import modules, apart from the usual ones
+  BasicPythonSupport/pythonModulePaths[vector<string>]:

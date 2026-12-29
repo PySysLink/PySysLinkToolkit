@@ -1,6 +1,7 @@
 import os
 
-from dacite import from_dict, Config
+from dacite import from_dict
+from pysyslink_toolkit.Installation import get_plugins_folder
 from pysyslink_toolkit.TextFileManager import load_yaml_file
 from pysyslink_toolkit.toolkit_config.ToolkitConfig import ToolkitConfig
 
@@ -8,12 +9,12 @@ from pysyslink_toolkit.toolkit_config.ToolkitConfig import ToolkitConfig
 def parse_toolkit_config(toolkit_config_file: str | None) -> ToolkitConfig:
     """
     Load the toolkit configuration. Its relative paths are relative to the configuration file.
-    Without a file, only the plugins of the default folders are used.
+    The file and all its values are optional. By default, the plugins are the ones installed with the simulation engine.
     """
-    if toolkit_config_file is None:
-        return ToolkitConfig(plugin_paths=[])
-    data = load_yaml_file(toolkit_config_file)
-    config = from_dict(data_class=ToolkitConfig, data=data)
+    if not toolkit_config_file:
+        return ToolkitConfig(plugin_paths=[get_plugins_folder()])
+    values = {key: value for key, value in load_yaml_file(toolkit_config_file, can_be_empty=True).items() if value is not None}
+    config = from_dict(data_class=ToolkitConfig, data={"plugin_paths": [get_plugins_folder()], **values})
 
     config_dir = os.path.dirname(os.path.abspath(toolkit_config_file))
 

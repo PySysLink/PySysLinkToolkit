@@ -72,7 +72,7 @@ def serialize_block(block: LowLevelBlock) -> dict:
                 d["properties"][k]["value"] = format_property_value(v["type"], v["value"])
     return d
 
-def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str, output_yaml_path: str):
+def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str | None, output_yaml_path: str):
     if is_submodel_file(pslk_path):
         raise ValueError(f"'{pslk_path}' is a submodel, that can only be simulated as part of a model")
 

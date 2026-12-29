@@ -31,6 +31,20 @@ def test_plugins_are_found_from_any_directory(tmp_path, monkeypatch):
     assert "dummy_library" in libraries and "neuron_library" in libraries
 
 
-def test_without_a_configuration_file():
-    assert parse_toolkit_config(None).plugin_paths == []
+def test_default_plugins_are_the_ones_of_the_installation(tmp_path, monkeypatch):
+    simulator = tmp_path / "bin" / "PySysLinkBase"
+    plugins = tmp_path / "lib" / "pysyslink_plugins"
+    for folder in (simulator.parent, plugins):
+        folder.mkdir(parents=True)
+    simulator.touch(0o755)
+    monkeypatch.setenv("PATH", str(simulator.parent))
+    config = tmp_path / "toolkit_config.yaml"
+
+    assert parse_toolkit_config(None).plugin_paths == [str(plugins)]
+    assert parse_toolkit_config("").plugin_paths == [str(plugins)]
+    for text in ("", "plugin_paths:", "block_palette_path: palette.yaml"):
+        config.write_text(text)
+        assert parse_toolkit_config(str(config)).plugin_paths == [str(plugins)]
+    config.write_text("plugin_paths: []")
+    assert parse_toolkit_config(str(config)).plugin_paths == []
     assert "subsystems_library" in [library.name for library in api.get_available_block_libraries(None)]

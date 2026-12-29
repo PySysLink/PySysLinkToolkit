@@ -10,6 +10,7 @@ from pysyslink_toolkit.api import (
     compile_system,
     compile_and_run_simulation
 )
+from pysyslink_toolkit.ConfigurationFiles import SIMULATION_OPTIONS, TOOLKIT_CONFIGURATION, get_configuration_file
 from pysyslink_toolkit.submodels.Submodel import is_submodel_file
 from pysyslink_toolkit.logs import TOPICS, LogOptions, configure_logging, get_logger
 
@@ -34,46 +35,22 @@ def resolve_absolute_path(path: str, base_dir: str | None = None) -> str:
         )
     )
 
-def get_simulation_configuration_path(pslkPath: str):
+def get_configuration_paths(pslk_path: str) -> tuple[str | None, str | None]:
     """
-    Load the simulation configuration from the given PSLK path.
+    The paths of the toolkit configuration and the simulation options of a model, or None for the ones that it does not have.
     """
-    with open(pslkPath, "r") as f:
-        system_json = json.load(f)
-
-    sim_config_path = system_json.get("simulation_configuration", [])
-    config_log.debug("Simulation configuration path: %s", sim_config_path)
-
-    pslk_dir = os.path.dirname(pslkPath)
-    
-    return resolve_absolute_path(
-        sim_config_path,
-        pslk_dir
-    )
-
-def get_toolkit_config_path(pslkPath: str) -> str:
-    """
-    Get the toolkit configuration path from the PSLK file.
-    """
-    with open(pslkPath, "r") as f:
+    with open(pslk_path, "r") as f:
         try:
             system_json = json.load(f)
         except json.JSONDecodeError as e:
             raise RuntimeError(f"Invalid PSLK file format: {e}") from e
 
-    toolkit_config_path = system_json.get("toolkit_configuration_path", None)
-
-    if toolkit_config_path is None or toolkit_config_path == "":
-        raise RuntimeError(
-            "No toolkit_configuration_path in PSLK"
-        )
-    
-    pslk_dir = os.path.dirname(pslkPath)
-
-    return resolve_absolute_path(
-        toolkit_config_path,
-        pslk_dir
+    paths = (
+        get_configuration_file(system_json, TOOLKIT_CONFIGURATION, pslk_path),
+        get_configuration_file(system_json, SIMULATION_OPTIONS, pslk_path),
     )
+    config_log.debug("Toolkit configuration and simulation options, the default ones if they are None: %s, %s", *paths)
+    return paths
 
 
 def get_output_yaml_path(pslk_path: str) -> str:
@@ -119,15 +96,14 @@ def run_command(args: argparse.Namespace):
     pslk_path = resolve_absolute_path(args.pslk)
     if is_submodel_file(pslk_path):
         raise RuntimeError(f"'{args.pslk}' is a submodel, that can only be simulated as part of a model")
-    toolkit_path = get_toolkit_config_path(pslk_path)
+    toolkit_path, options_path = get_configuration_paths(pslk_path)
     output_yaml = get_output_yaml_path(pslk_path)
 
     if args.command == "compile":
         if compile_system(toolkit_path, pslk_path, output_yaml) != "success":
             sys.exit(1)
     elif args.command == "run":
-        sim_config = get_simulation_configuration_path(pslk_path)
-        asyncio.run(compile_and_run_simulation(toolkit_path, pslk_path, output_yaml, sim_config))
+        asyncio.run(compile_and_run_simulation(toolkit_path, pslk_path, output_yaml, options_path))
 
 
 def main():

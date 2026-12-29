@@ -7,14 +7,15 @@ import tempfile
 from pathlib import Path
 
 from matplotlib.figure import Figure
-import yaml
 import pysyslink_toolkit
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBlockStructure
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 
 from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_html import figure_to_html
+from pysyslink_toolkit.ConfigurationFiles import INITIALIZATION_SCRIPT, SIMULATION_OPTIONS, get_configuration_file
 from pysyslink_toolkit.logs import get_logger
+from pysyslink_toolkit.simulation_options.SimulationOptions import get_output_path, load_simulation_options
 from pysyslink_toolkit.submodels.Submodel import is_submodel_file
 
 log = get_logger("render")
@@ -90,13 +91,11 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
     def _run_script(self, script, signals, plot_format, system_json, pslk_path, edited_submodel):
         # In another process, so that an endless loop does not block the server
         model_directory = os.path.dirname(os.path.abspath(pslk_path))
-        initialization_script = system_json.get("initialization_python_script_path")
         request = {
             "script": script,
             "signals": signals,
             "format": plot_format,
-            "initialization_script":
-                os.path.join(model_directory, initialization_script) if initialization_script else None,
+            "initialization_script": get_configuration_file(system_json, INITIALIZATION_SCRIPT, pslk_path),
             "submodel": {
                 "path": edited_submodel[0], "context": dataclasses.asdict(edited_submodel[1])
             } if edited_submodel else None,
@@ -131,12 +130,8 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
 
     @staticmethod
     def _get_output_filename(system_json, pslk_path):
-        # Relative paths, also the one of the output, are relative to the folder of the model
-        model_directory = os.path.dirname(os.path.abspath(pslk_path))
-        with open(os.path.join(model_directory, system_json["simulation_configuration"]), "r") as f:
-            sim_config = yaml.safe_load(f)
-        output_filename = sim_config.get("OutputJsonFile") or "simulation_output.json"
-        return os.path.normpath(os.path.join(model_directory, output_filename))
+        options_path = get_configuration_file(system_json, SIMULATION_OPTIONS, pslk_path)
+        return get_output_path(load_simulation_options(options_path, pslk_path), pslk_path)
 
     @staticmethod
     def _get_display_id(high_level_block, input_port_idx):

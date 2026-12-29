@@ -65,7 +65,7 @@ def _resolve_paths_recursive(obj: Any, config_dir: str) -> Any:
 
     return obj
 
-def load_yaml_file(yaml_file: str | None) -> Dict[str, Any]:
+def load_yaml_file(yaml_file: str | None, can_be_empty: bool = False) -> Dict[str, Any]:
     if yaml_file is None:
         return {}
     if not os.path.exists(yaml_file):
@@ -79,6 +79,8 @@ def load_yaml_file(yaml_file: str | None) -> Dict[str, Any]:
     except OSError as e:
         raise OSError(f"Could not open configuration file '{yaml_file}': {e}") from e
     
+    if data is None and can_be_empty:
+        return {}
     if data is None:
         raise ValueError(f"Configuration file '{yaml_file}' is empty.")
     if not isinstance(data, dict):

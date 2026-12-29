@@ -6,6 +6,7 @@ import os
 import runpy
 import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from pysyslink_toolkit.ConfigurationFiles import INITIALIZATION_SCRIPT, get_configuration_file
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
 from pysyslink_toolkit.logs import get_logger
@@ -27,15 +28,13 @@ def get_flattened_id(parent_ids: Sequence[str], element_id: str) -> str:
 _run_path_lock = threading.Lock()
 
 
-def load_parameter_environment(pslk_path: str, initialization_script_path: str | None) -> Dict[str, Any]:
+def load_parameter_environment(pslk_path: str, system: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Variables defined by the initialization script, that can be used on the properties of the blocks.
-
-    The path of the script can be relative to the pslk file.
+    Variables defined by the initialization script of a model, that can be used on the properties of the blocks.
     """
-    if not initialization_script_path:
+    path = get_configuration_file(system, INITIALIZATION_SCRIPT, pslk_path)
+    if path is None:
         return {}
-    path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(pslk_path)), initialization_script_path))
     if not os.path.isfile(path) or not path.endswith(".py"):
         raise FileNotFoundError(f"Initialization script '{path}' not found or not a .py file.")
     try:
@@ -314,9 +313,6 @@ class HighLevelSystem:
             files: Real path of the model, followed by the ones of the submodels where this system is, if any.
         """
         required = [
-            "simulation_configuration",
-            "initialization_python_script_path",
-            "toolkit_configuration_path",
             "blocks",
             "links",
             "subsystems"
@@ -357,9 +353,9 @@ class HighLevelSystem:
             ]
 
         return cls(
-            simulation_configuration=data["simulation_configuration"],
-            initialization_python_script_path=data["initialization_python_script_path"],
-            toolkit_configuration_path=data["toolkit_configuration_path"],
+            simulation_configuration=data.get("simulation_configuration", ""),
+            initialization_python_script_path=data.get("initialization_python_script_path", ""),
+            toolkit_configuration_path=data.get("toolkit_configuration_path", ""),
             blocks=blocks,
             links=links,
             subsystems=subsystems)
@@ -371,9 +367,6 @@ class HighLevelSystem:
         data: Dict[str, Any],
     ) -> Tuple["HighLevelSystem", Dict[str, Any]]:
         required = [
-            "simulation_configuration",
-            "initialization_python_script_path",
-            "toolkit_configuration_path",
             "blocks",
             "links",
             "subsystems"
@@ -382,9 +375,7 @@ class HighLevelSystem:
         if missing:
             raise ValueError(f"Missing fields in HighLevelSystem: {', '.join(missing)}, data type: {type(data)}, raw data: {json.dumps(data, indent=4)}")
 
-        parameter_environment_namespace = load_parameter_environment(
-            reference_path_or_file, data["initialization_python_script_path"]
-        )
+        parameter_environment_namespace = load_parameter_environment(reference_path_or_file, data)
         files = (os.path.realpath(reference_path_or_file),)
         return (HighLevelSystem.from_dict(data, parameter_environment_namespace, files), parameter_environment_namespace)
 

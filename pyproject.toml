@@ -30,4 +30,5 @@ pysyslink = "pysyslink_toolkit.cli:main"
 pysyslink_toolkit = [
     "block_libraries/**/*.pslkblp.yaml",
     "block_palette/*.yaml",
+    "simulation_options/*.yaml",
 ]

@@ -158,7 +158,7 @@ def test_command_line(tmp_path):
     result = run_cli(tmp_path, "run", 'echo "$@"')
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert result.stdout.split() == ["--log-level", "warning", str(low_level_path), str(tmp_path / "options.yaml")]
+    assert result.stdout.split()[:-1] == ["--log-level", "warning", str(low_level_path)]
     assert not (tmp_path / "stdout.txt").exists()
 
 

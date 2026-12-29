@@ -36,7 +36,7 @@ def load_model_variables(pslk_path: str) -> Dict[str, Any]:
     with open(pslk_path, encoding="utf-8") as f:
         text = f.read()
     system = json.loads(text) if text.strip() else {}
-    return load_parameter_environment(pslk_path, system.get("initialization_python_script_path"))
+    return load_parameter_environment(pslk_path, system)
 
 
 def _find_block(context: SubmodelContext) -> Tuple[Dict[str, Any] | None, Dict[str, Any], str]:

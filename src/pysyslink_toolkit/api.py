@@ -4,10 +4,12 @@ import json
 import os
 import pathlib
 import runpy
+import tempfile
 import traceback
 import yaml
 from typing import Any, Callable, Dict, List, Sequence
 
+from pysyslink_toolkit.ConfigurationFiles import get_configuration_file
 from pysyslink_toolkit.SubsystemRenderInformation import SubsystemRenderInformation
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 from pysyslink_toolkit.HighLevelSystem import HighLevelSystem, get_flattened_id
@@ -20,6 +22,7 @@ from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibr
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths, resolve_block_libraries
 from pysyslink_toolkit.compile_system import compile_pslk_to_yaml
 from pysyslink_toolkit.simulate_system import simulate_system
+from pysyslink_toolkit.simulation_options.SimulationOptions import load_simulation_options
 from pysyslink_toolkit.TextFileManager import load_yaml_file
 from pysyslink_toolkit.subsystems.SubsystemRenderInfoManager import _get_subsystem_render_information
 from pysyslink_toolkit.submodels.Submodel import (
@@ -38,7 +41,7 @@ run_log = get_logger("run")
 class CompilationError(RuntimeError):
     """The model could not be compiled. The reason is already in the log."""
 
-def compile_system(toolkit_config_path: str, pslk_path: str, output_yaml_path: str) -> str:
+def compile_system(toolkit_config_path: str | None, pslk_path: str, output_yaml_path: str) -> str:
     """
     Compile a high-level system (dict) to a low-level system (dict).
     """
@@ -70,7 +73,12 @@ async def run_simulation(toolkit_config_path: str | None, low_level_system: str,
 
     return result
 
-async def compile_and_run_simulation(toolkit_config_path: str, pslk_path: str, low_level_system_yaml_path: str, sim_config_path: str) -> dict:
+async def compile_and_run_simulation(
+    toolkit_config_path: str | None, pslk_path: str, low_level_system_yaml_path: str, sim_config_path: str | None = None
+) -> dict:
+    """
+    Compile and simulate a model. The options that are not in the file of the simulation options have their default values.
+    """
     run_log.debug("Model to simulate: %s", pslk_path)
     pslk_base, pslk_ext = os.path.splitext(pslk_path)
     if pslk_ext.lower() == ".pslk":
@@ -79,6 +87,9 @@ async def compile_and_run_simulation(toolkit_config_path: str, pslk_path: str, l
         default_low_level = pslk_path + "_low_level_system.yaml"
 
     run_log.debug("Low-level system YAML path: %s", low_level_system_yaml_path)
+
+    options = load_simulation_options(sim_config_path, pslk_path)
+    run_log.debug("Simulation options: %s", options)
 
     # Compile high-level to low-level YAML
     result = compile_system(
@@ -91,12 +102,12 @@ async def compile_and_run_simulation(toolkit_config_path: str, pslk_path: str, l
         raise CompilationError(f"Compilation failed with message: {result}")
 
 
-    result = await run_simulation(
-        toolkit_config_path,
-        low_level_system_yaml_path,
-        sim_config_path
-    )
-    return result
+    # The engine needs a file with all the options
+    with tempfile.TemporaryDirectory() as directory:
+        options_path = os.path.join(directory, "simulation_options.yaml")
+        with open(options_path, "w", encoding="utf-8") as f:
+            yaml.safe_dump(options, f, sort_keys=False, allow_unicode=True)
+        return await run_simulation(toolkit_config_path, low_level_system_yaml_path, options_path)
 
 def get_available_block_libraries(toolkit_config_path: str | None) -> List[BlockLibraryConfig]:
     """

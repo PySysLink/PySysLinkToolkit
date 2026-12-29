@@ -13,14 +13,73 @@ Python library to compile pslk files to PySysLinkBase simulable yaml files using
 
 In a Python plugin, use `pysyslink_toolkit.logs.get_logger("compile")`, that returns a logger of the `logging` module, with one of the topics of the toolkit.
 
-## Toolkit configuration file
-Lists the folders where the plugins are searched, in `plugin_paths`. All relative paths on this file are relative to the file itself, not to the working directory:
+## Configuration files of a model
+A model can have three files, and all of them are optional:
+
+| File | Reserved name | Property of the `.pslk` | Without the file |
+|---|---|---|---|
+| [Simulation options](#simulation-options) | `simulation_options.yaml` | `simulation_configuration` | The default options |
+| [Initialization script](#initialization-script) | `init_script.py` | `initialization_python_script_path` | The properties of the blocks can not use variables |
+| [Toolkit configuration](#toolkit-configuration) | `toolkit_config.yaml` | `toolkit_configuration_path` | The plugins installed with the simulation engine, and the default block palette |
+
+For each one of them, the first of these is used:
+
+1. The file selected in the property of the `.pslk`, with a path relative to the folder of the model. It is an error if it does not exist.
+2. The file with the reserved name in the folder of the model. All the models of the folder share it.
+3. The default values.
+
+### Simulation options
+A YAML file with only the options to change. For example, to simulate 20 seconds with a solver for stiff systems:
+
+```yaml
+StopTime: 20
+SolversConfiguration:
+  default:
+    ControlledSolver[string]: rosenbrock4_controller
+```
+
+The [default options](src/pysyslink_toolkit/simulation_options/default_simulation_options.yaml), installed with the toolkit, are the description of all of them and their default values. The most common ones are:
+
+| Option | Default value | |
+|---|---|---|
+| `StartTime`, `StopTime` | `0`, `10` | Interval to simulate, in seconds |
+| `RunInNaturalTime` | `false` | Simulate at the speed of a clock, multiplied by `NaturalTimeSpeedMultiplier` |
+| `SolversConfiguration` | `odeint` with `runge_kutta_dopri5`, and tolerances of `1e-8` | Solvers of the continuous blocks |
+| `SaveToJson` | `true` | Save the results, that the scopes need |
+| `OutputJsonFile` | `<model>_simulation_output.json` | File with the results |
+| `PluginDirs` | The ones of the installed engine | Folders with the plugins of the engine |
+| `PluginConfiguration` | The libraries of the installed engine | Configuration of each plugin, like the version of Python |
+
+The relative paths of this file are relative to the folder of the model. If you call `PySysLinkBase` directly, without the toolkit, there are no default values for all the options.
+
+### Initialization script
+A Python file. Its variables can be used in the properties of the blocks:
+
+```python
+import numpy as np
+
+sample_time = 0.1
+gain = np.sqrt(2)
+```
+
+### Toolkit configuration
+A YAML file, whose relative paths are relative to the file itself. All its values are optional:
+
+| Value | Default value | |
+|---|---|---|
+| `plugin_paths` | `[<installation>/lib/pysyslink_plugins]` | Folders where the plugins of the toolkit are searched |
+| `block_palette_path` | The [default one](src/pysyslink_toolkit/block_palette/default_block_palette.yaml) | [Block palette](#block-palette) of the editor |
+| `ngspice_library_path` | It is searched in the folders of the system | `libngspice.so`, for the Ngspice blocks |
+
+`plugin_paths` replaces the default folder, so add it too if you also want the installed plugins:
 
 ```yaml
 plugin_paths:
   - /usr/local/lib/pysyslink_plugins
   - ./my_plugins
 ```
+
+`<installation>` is where `PySysLinkBase` is, for example `/usr/local` if it is `/usr/local/bin/PySysLinkBase`. If it is not in the `PATH`, the plugins are searched in `/usr/local`, `/usr` and `~/.local`.
 
 ## Submodels
 A submodel is a system saved in its own `.spslk` file, that is used as a block in other models or submodels: a `submodel` block of `subsystems_library`, whose property `SubmodelPath` is the file. Its ports are the `input_port` and `output_port` blocks of the top level of the file, with a different `PortIndex` each, from 0.
@@ -54,9 +113,7 @@ If an expression can not be evaluated, for example because a variable is not def
 The editor shows the blocks organized in categories, as defined by the [default block palette](src/pysyslink_toolkit/block_palette/default_block_palette.yaml), installed with the toolkit. To use a different one, copy it, change it, and point to it from the toolkit configuration file:
 
 ```yaml
-plugin_paths:
-  - /usr/local/lib/pysyslink_plugins
-block_palette_path: ./my_block_palette.yaml # Optional
+block_palette_path: ./my_block_palette.yaml
 ```
 
 The format is described at the top of the default file. Installed blocks that are not in any category are shown under "Uncategorized", organized by library, and the ones listed as `hidden` are only shown when "Show hidden blocks" is checked on the palette.
