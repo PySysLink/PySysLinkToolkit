@@ -20,6 +20,7 @@ blockLibraries:
             supported_port_types_for_inheritance: 
               - FullySupportedSignalValueType.Any
         blockShape: circle
+        blockText: 'In'
         blockHeight: 60
         blockWidth: 60
         configurationValues:
@@ -40,6 +41,7 @@ blockLibraries:
             supported_port_types_for_inheritance: 
               - FullySupportedSignalValueType.Any
         blockShape: circle
+        blockText: 'Out'
         blockHeight: 60
         blockWidth: 60
         configurationValues:
