@@ -109,6 +109,9 @@ They connect blocks without drawing the link. A `from` block of `routing_library
 
 Both have to be in the same system: a subsystem or a submodel has its own tags, that can be the same as the ones outside of it. There can only be one `goto` with each tag.
 
+## Notes
+A `note` block of `annotations_library` is a text of the diagram, with LaTeX equations inside of `$` or `$$`. It is only for the editor: the notes are discarded when the model is compiled.
+
 ## Expressions in texts
 The numeric properties are Python expressions. The texts, enumerations and paths are used as they are, as `double` could be both a text and a variable, except for the expressions inside of `${}`: `${name}` or `results/${name}_${2 * n}.csv`. `$${` is the text `${`. Code is never evaluated.
 

@@ -1,0 +1,20 @@
+pluginName: annotations_plugin
+pluginType: highLevelBlockLibrary
+blockType: high_level
+metadata:
+  pythonFilename: annotations_plugin.py
+blockLibraries:
+  - name: annotations_library
+    blockTypes:
+      - name: note
+        inputPortNumber: 0
+        outputPortNumber: 0
+        blockShape: note
+        blockWidth: 200
+        blockHeight: 80
+        blockTextExpression: Text
+        configurationValues:
+          - name: Text
+            defaultValue: 'Double click to edit. Equations are LaTeX: $e^{i\pi} + 1 = 0$'
+            type: multiline
+            description: It is only shown in the diagram. The equations are LaTeX inside of $ or $$

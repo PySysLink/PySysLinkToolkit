@@ -91,6 +91,9 @@ categories:
           - subsystems_library/submodel
           - subsystems_library/input_port
           - subsystems_library/output_port
+      - name: Annotations
+        blocks:
+          - annotations_library/note
 
   - name: External
     subcategories:

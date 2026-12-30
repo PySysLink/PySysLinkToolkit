@@ -11,6 +11,7 @@ class BlockShape(Enum):
     triangle = "triangle"
     circle = "circle"
     tag = "tag"  # A square whose right side is a point
+    note = "note"  # For the notes of the diagram, whose text starts at the top left corner
 
 class FigurePath:
     x_values: list[float]

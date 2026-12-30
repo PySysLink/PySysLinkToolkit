@@ -18,6 +18,8 @@ ports_log = get_logger("ports")
 
 # Library of the goto and from blocks
 ROUTING_LIBRARY = "routing_library"
+# Library of the notes, that are only for the editor
+ANNOTATIONS_LIBRARY = "annotations_library"
 
 
 def get_flattened_id(parent_ids: Sequence[str], element_id: str) -> str:
@@ -332,6 +334,8 @@ class HighLevelSystem:
             raise ValueError(f"Missing fields in HighLevelSystem: {', '.join(missing)}, raw json: {data}")
         # parse blocks
         raw_blocks = data["blocks"]
+        if raw_blocks is not None:
+            raw_blocks = [b for b in raw_blocks if b.get("blockLibrary") != ANNOTATIONS_LIBRARY]
         raw_submodel_blocks = [b for b in raw_blocks or [] if is_submodel_block(b)]
         blocks = (
             [HighLevelBlock.from_dict(b, parameter_environment_namespace) for b in raw_blocks if not is_submodel_block(b)]
