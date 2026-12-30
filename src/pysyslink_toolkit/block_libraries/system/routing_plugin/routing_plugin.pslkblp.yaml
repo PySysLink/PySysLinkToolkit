@@ -1,0 +1,42 @@
+pluginName: routing_plugin
+pluginType: highLevelBlockLibrary
+blockType: high_level
+metadata:
+  pythonFilename: routing_plugin.py
+blockLibraries:
+  - name: routing_library
+    blockTypes:
+      - name: goto
+        inputPortNumber: 1
+        inputPortTypes:
+          all:
+            port_category: Inherited
+            supported_port_types_for_inheritance:
+              - FullySupportedSignalValueType.Any
+        outputPortNumber: 0
+        blockShape: tag
+        blockWidth: 100
+        blockHeight: 40
+        blockTextExpression: Tag
+        configurationValues:
+          - name: Tag
+            defaultValue: S1
+            type: string
+            description: The from blocks of the same system with this tag have the signal of this block
+      - name: from
+        inputPortNumber: 0
+        outputPortNumber: 1
+        outputPortTypes:
+          all:
+            port_category: Inherited
+            supported_port_types_for_inheritance:
+              - FullySupportedSignalValueType.Any
+        blockShape: tag
+        blockWidth: 100
+        blockHeight: 40
+        blockTextExpression: Tag
+        configurationValues:
+          - name: Tag
+            defaultValue: S1
+            type: string
+            description: The signal is the one of the goto block of the same system with this tag

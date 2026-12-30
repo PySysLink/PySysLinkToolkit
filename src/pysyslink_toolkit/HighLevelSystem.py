@@ -16,6 +16,9 @@ from pysyslink_toolkit.submodels.Submodel import (
 
 ports_log = get_logger("ports")
 
+# Library of the goto and from blocks
+ROUTING_LIBRARY = "routing_library"
+
 
 def get_flattened_id(parent_ids: Sequence[str], element_id: str) -> str:
     """
@@ -565,7 +568,65 @@ class HighLevelSystem:
         self.blocks.extend(inner.blocks)
         self.links.extend(inner.links)
         
+    def _connect_goto_blocks(self):
+        """
+        Replace the goto and from blocks with links from the source of each goto. The tags are only for this system, and
+        not for its subsystems.
+        """
+        routing_blocks = {block.id: block for block in self.blocks or [] if block.block_library == ROUTING_LIBRARY}
+        if not routing_blocks:
+            return
+        links = self.links or []
+
+        def get_tag(block: HighLevelBlock) -> str:
+            return str(block.properties["Tag"]["value"])
+
+        incoming_links = {target.target_id: link for link in links for target in link.target_nodes.values()}
+        gotos: Dict[str, HighLevelBlock] = {}
+        for block in routing_blocks.values():
+            if block.block_type != "goto":
+                continue
+            other = gotos.setdefault(get_tag(block), block)
+            if other is not block:
+                raise ValueError(f"The blocks {other.description} and {block.description} have the same tag '{get_tag(block)}'")
+            if block.id not in incoming_links:
+                raise ValueError(f"The block {block.description}, with the tag '{get_tag(block)}', has nothing connected")
+
+        def get_source_link(from_block: HighLevelBlock) -> LinkData:
+            block, visited = from_block, set()
+            while True:
+                tag = get_tag(block)
+                if tag not in gotos:
+                    raise ValueError(f"The block {block.description} needs a goto block with the tag '{tag}' in the same system")
+                if tag in visited:
+                    raise ValueError(
+                        f"The signal of the block {from_block.description} has no source, as its goto and from blocks make a loop"
+                    )
+                visited.add(tag)
+                link = incoming_links[gotos[tag].id]
+                if link.source_id not in routing_blocks:
+                    return link
+                # The goto is connected to another from
+                block = routing_blocks[link.source_id]
+
+        source_links = {
+            block.id: get_source_link(block) for block in routing_blocks.values() if block.block_type == "from"
+        }
+        # The targets are added to the same link, as the ports of the subsystems can only have one
+        for link in links:
+            if link.source_id in source_links:
+                source_links[link.source_id].target_nodes.update(link.target_nodes)
+        self.links = [link for link in links if link.source_id not in source_links]
+        for link in self.links:
+            link.target_nodes = {
+                segment_id: target for segment_id, target in link.target_nodes.items()
+                if target.target_id not in routing_blocks
+            }
+        self.blocks = [block for block in self.blocks if block.id not in routing_blocks]
+
     def flatten_subsystems(self):
+        # Before the subsystems, so that each one has its own tags
+        self._connect_goto_blocks()
 
         if not self.subsystems:
             return

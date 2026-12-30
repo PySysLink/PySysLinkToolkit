@@ -86,7 +86,7 @@ A submodel is a system saved in its own `.spslk` file, that is used as a block i
 
 It can not be simulated by itself. The simulation options and the toolkit configuration are the ones of the model that uses it. Instead of them, the file has:
 
-- `mask`: the parameters of the block and how it is drawn, in YAML. The syntax is the one of the block types of the plugins, without the ports. The keys are `configurationValues`, `blockText`, `blockTextExpression`, `blockShape`, `blockWidth` and `blockHeight`.
+- `mask`: the parameters of the block and how it is drawn, in YAML. The syntax is the one of the block types of the plugins, without the ports. The keys are `configurationValues`, `blockText`, `blockTextExpression`, `blockShape` (`square`, `triangle`, `circle` or `tag`, that is a square whose right side is a point), `blockWidth` and `blockHeight`.
 - `initialization_script`: Python code that can compute more variables from the parameters.
 
 ```yaml
@@ -103,6 +103,11 @@ Ki = Kp / Ti
 The blocks of a submodel can use the variables of the system where it is, the parameters of its mask and the variables of its script. If they have the same name, the last ones are used. Each block has its own variables, that do not change the ones of the model or of the other submodels. The values of the parameters are expressions with the variables of the system where the block is.
 
 The relative paths are relative to the file where they are written.
+
+## Goto and from blocks
+They connect blocks without drawing the link. A `from` block of `routing_library` has the signal of the `goto` block with the same `Tag`, and a `goto` can have any number of `from` blocks.
+
+Both have to be in the same system: a subsystem or a submodel has its own tags, that can be the same as the ones outside of it. There can only be one `goto` with each tag.
 
 ## Expressions in texts
 The numeric properties are Python expressions. The texts, enumerations and paths are used as they are, as `double` could be both a text and a variable, except for the expressions inside of `${}`: `${name}` or `results/${name}_${2 * n}.csv`. `$${` is the text `${`. Code is never evaluated.

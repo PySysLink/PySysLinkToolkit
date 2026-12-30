@@ -10,6 +10,7 @@ class BlockShape(Enum):
     square = "square"
     triangle = "triangle"
     circle = "circle"
+    tag = "tag"  # A square whose right side is a point
 
 class FigurePath:
     x_values: list[float]

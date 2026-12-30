@@ -76,6 +76,8 @@ categories:
           - core_BasicBlocks/LookupTable
       - name: Routing
         blocks:
+          - routing_library/goto
+          - routing_library/from
           - core_BasicBlocks/Switch
           - core_BasicBlocks/Concatenate
           - core_BasicBlocks/Selector
