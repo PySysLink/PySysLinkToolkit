@@ -8,6 +8,7 @@ from typing import Any, Dict
 
 import yaml
 
+from pysyslink_toolkit.ConfigurationFiles import SIMULATION_OPTIONS, get_configuration_file
 from pysyslink_toolkit.Installation import get_plugins_folder
 from pysyslink_toolkit.logs import get_logger
 
@@ -75,6 +76,7 @@ def load_simulation_options(options_path: str | None, pslk_path: str) -> Dict[st
     }
 
 
-def get_output_path(options: Dict[str, Any], pslk_path: str) -> str:
-    """The file with the results that the scopes show"""
+def get_output_path(system: Dict[str, Any], pslk_path: str) -> str:
+    """The file with the results that the scopes show, given the content of the model. It may not exist."""
+    options = load_simulation_options(get_configuration_file(system, SIMULATION_OPTIONS, pslk_path), pslk_path)
     return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(pslk_path)), options["OutputJsonFile"]))

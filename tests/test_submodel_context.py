@@ -113,6 +113,11 @@ def test_scope_of_a_submodel(model):
     mask = SubmodelContext(mask="", initialization_script="")
     assert "Choose where the submodel is used" in get(mask)
 
+    results = str(model.parent / "output.json")
+    assert api.get_results_path(str(model)) == results
+    assert api.get_results_path(str(path), SubmodelContext(str(model), ["sub", "outer", "inner"])) == results
+    assert api.get_results_path(str(path), mask) is None
+
 
 def test_paths_are_relative_to_the_submodel(model):
     path = model.parent / "library" / "inner.spslk"

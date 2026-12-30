@@ -23,7 +23,7 @@ from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_lib
 from pysyslink_toolkit.compile_system import compile_pslk_to_yaml
 from pysyslink_toolkit.SignalNames import get_input_signal_names
 from pysyslink_toolkit.simulate_system import simulate_system
-from pysyslink_toolkit.simulation_options.SimulationOptions import load_simulation_options
+from pysyslink_toolkit.simulation_options.SimulationOptions import get_output_path, load_simulation_options
 from pysyslink_toolkit.TextFileManager import load_yaml_file
 from pysyslink_toolkit.subsystems.SubsystemRenderInfoManager import _get_subsystem_render_information
 from pysyslink_toolkit.submodels.Submodel import (
@@ -302,6 +302,15 @@ def _check_submodel_block(block_data: Dict[str, Any], variables: Dict[str, Any],
             submodel.get_variables(submodel.get_parameters(block_data.get("properties", {}), variables, directory), variables)
     except Exception as e:
         raise BlockHtmlError(str(e)) from e
+
+def get_results_path(pslk_path: str, context: SubmodelContext | None = None) -> str | None:
+    """
+    Return the file with the results of the simulation that the html of the blocks shows, that may not exist. The html is
+    another one when it changes. For a submodel it is the file of the model of the context, or None if there is not one.
+    """
+    if context and context.pslk_path and context.block_ids:
+        pslk_path = context.pslk_path
+    return None if is_submodel_file(pslk_path) else get_output_path(_load_system(pslk_path), pslk_path)
 
 def get_block_html(
     toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, parent_ids: Sequence[str] = (),

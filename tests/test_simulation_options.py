@@ -45,7 +45,7 @@ def test_default_options(tmp_path, installation):
     assert options["PluginConfiguration"] == {"BasicCppSupport/libraryPluginPath[string]": plugins}
     assert "HDF5FileName" not in options
     assert options["SolversConfiguration"]["default"]["Type[string]"] == "odeint"
-    assert get_output_path(options, str(tmp_path / "motor.pslk")) == str(tmp_path / "motor_simulation_output.json")
+    assert get_output_path({}, str(tmp_path / "motor.pslk")) == str(tmp_path / "motor_simulation_output.json")
 
 
 @pytest.mark.parametrize("text", ["", "# StopTime: 20\n", "StopTime:\nPluginDirs: null\nOutputJsonFile: ~\nSolversConfiguration:\n  default:\n"])

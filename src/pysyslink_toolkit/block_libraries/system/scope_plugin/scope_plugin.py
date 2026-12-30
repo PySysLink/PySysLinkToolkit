@@ -15,9 +15,9 @@ from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 
 from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_html import figure_to_html
 from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_style import get_plot_theme, plot_style
-from pysyslink_toolkit.ConfigurationFiles import INITIALIZATION_SCRIPT, SIMULATION_OPTIONS, get_configuration_file
+from pysyslink_toolkit.ConfigurationFiles import INITIALIZATION_SCRIPT, get_configuration_file
 from pysyslink_toolkit.logs import get_logger
-from pysyslink_toolkit.simulation_options.SimulationOptions import get_output_path, load_simulation_options
+from pysyslink_toolkit.simulation_options.SimulationOptions import get_output_path
 from pysyslink_toolkit.submodels.Submodel import is_submodel_file
 
 log = get_logger("render")
@@ -55,7 +55,7 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
         with open(pslk_path, "r") as f:
             system_json = json.load(f)
 
-        output_filename = self._get_output_filename(system_json, pslk_path)
+        output_filename = get_output_path(system_json, pslk_path)
         if not os.path.exists(output_filename):
             return f"Simulation output file '{output_filename}' not found."
 
@@ -145,11 +145,6 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
         if "error" in result:
             raise BlockHtmlError(result["error"])
         return result["html"]
-
-    @staticmethod
-    def _get_output_filename(system_json, pslk_path):
-        options_path = get_configuration_file(system_json, SIMULATION_OPTIONS, pslk_path)
-        return get_output_path(load_simulation_options(options_path, pslk_path), pslk_path)
 
     @staticmethod
     def _get_display_id(high_level_block, input_port_idx):
