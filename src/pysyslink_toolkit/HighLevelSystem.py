@@ -439,13 +439,8 @@ class HighLevelSystem:
         # --------------------------------------------------------
 
         incoming_links: Dict[Tuple[str, int], List[LinkData]] = {}   # (target_id, port) -> [LinkData]
-        outgoing_links: Dict[Tuple[str, int], List[LinkData]] = {}   # (source_id, port) -> [LinkData]
 
         for link in self.links:
-
-            outgoing_links.setdefault(
-                (link.source_id, link.source_port), []
-            ).append(link)
 
             for target in link.target_nodes.values():
                 incoming_links.setdefault(
@@ -477,6 +472,8 @@ class HighLevelSystem:
         # --------------------------------------------------------
 
         inner_links_to_delete = []
+        # Source of the ports: from the output of an input_port, or of the subsystem, to the one that it is connected to
+        sources: Dict[Tuple[str, int], Tuple[str, int]] = {}
 
         for port, input_block in input_blocks.items():
 
@@ -495,20 +492,17 @@ class HighLevelSystem:
                 if l.source_id == input_block.id
             ]
 
-            if len(produced) != 1:
+            if len(produced) == 0:
                 raise ValueError(
                     f"The block {input_block.description} inside of {subsystem.description} must have one outgoing link."
                 )
 
-            inner_link = produced[0]
+            # append every internal destination. There are several links if other subsystem inside has an input connected to an output
+            for inner_link in produced:
+                outer.target_nodes.update(inner_link.target_nodes)
+                inner_links_to_delete.append(inner_link)
 
-            # append every internal destination
-            outer.target_nodes.update(inner_link.target_nodes)
-
-            inner_link.source_id = outer.source_id
-            inner_link.source_port = outer.source_port
-
-            inner_links_to_delete.append(inner_link)
+            sources[(input_block.id, 0)] = (outer.source_id, outer.source_port)
 
         # --------------------------------------------------------
         # OUTPUTS
@@ -530,15 +524,7 @@ class HighLevelSystem:
                 )
 
             producer = producer[0]
-
-            outer_links = outgoing_links.get((subsystem.id, port), [])
-
-            for outer in outer_links:
-
-                outer.source_id = producer.source_id
-                outer.source_port = producer.source_port
-                outer.source_x = producer.source_x
-                outer.source_y = producer.source_y
+            sources[(subsystem.id, port)] = (producer.source_id, producer.source_port)
 
             producer.target_nodes = {
                 seg_id: target
@@ -548,6 +534,17 @@ class HighLevelSystem:
 
             if len(producer.target_nodes) == 0:
                 inner_links_to_delete.append(producer)
+
+        # An output can come directly from an input, and this one from other output of the same subsystem
+        for link in self.links:
+            source = (link.source_id, link.source_port)
+            visited = set()
+            while source in sources:
+                if source in visited:
+                    raise ValueError(f"The signal of the output {link.source_port} of block {subsystem.description} is a loop without any source")
+                visited.add(source)
+                source = sources[source]
+            link.source_id, link.source_port = source
 
         # Remove interface links
         inner.links = [

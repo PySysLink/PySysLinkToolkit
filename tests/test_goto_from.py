@@ -115,3 +115,34 @@ def test_blocks_are_in_the_palette(tmp_path):
     libraries = {library["name"]: library for library in api.get_available_block_libraries_with_previews(str(tmp_path / "toolkit_config.yaml"))}
     assert [block["name"] for block in libraries["routing_library"]["blockTypes"]] == ["goto", "from"]
     assert libraries["routing_library"]["blockTypes"][0]["previewRenderInformation"]["shape"] == "tag"
+
+
+def feedthrough(subsystem_id):
+    """The input 0 is connected to the output 1, and the input 1 to the output 0 through a block"""
+    blocks = [port("i0", "input_port", 0), port("i1", "input_port", 1), port("o0", "output_port", 0), port("o1", "output_port", 1), dummy("d")]
+    links = [create_link("i0", 0, ("o1", 0)), create_link("i1", 0, ("d", 0)), create_link("d", 0, ("o0", 0))]
+    return create_subsystem(subsystem_id, 2, 2, blocks, links)
+
+
+def test_signal_that_goes_through_a_subsystem_again(tmp_path):
+    links = [create_link("a", 0, ("s", 1)), create_link("s", 0, ("s", 0)), create_link("s", 1, ("a", 0))]
+    result = compile_blocks(tmp_path, [dummy("a")], links, [feedthrough("s")])
+    assert result == ({"a", "s_d"}, {("a", 0, "s_d", 0), ("s_d", 0, "a", 0)})
+
+
+def test_input_connected_to_an_output_in_nested_subsystems(tmp_path):
+    outer = create_subsystem(
+        "o", 1, 2, [port("in", "input_port", 0), port("out", "output_port", 0), port("out2", "output_port", 1)],
+        [create_link("in", 0, ("s", 0), ("s", 1)), create_link("s", 1, ("out", 0)), create_link("s", 0, ("out2", 0))],
+    )
+    outer["jsonData"]["subsystems"] = [feedthrough("s")]
+    links = [create_link("a", 0, ("o", 0)), create_link("o", 0, ("a", 0)), create_link("o", 1, ("a", 1))]
+    result = compile_blocks(tmp_path, [dummy("a")], links, [outer])
+    assert result == ({"a", "o_s_d"}, {("a", 0, "a", 0), ("a", 0, "o_s_d", 0), ("o_s_d", 0, "a", 1)})
+
+
+def test_signal_that_only_goes_through_the_subsystem(tmp_path):
+    links = [create_link("a", 0, ("s", 1)), create_link("s", 1, ("s", 0), ("a", 0))]
+    path = write_system(tmp_path, create_system([dummy("a")], links, [feedthrough("s")]))
+    with pytest.raises(ValueError, match="is a loop without any source"):
+        compile_pslk_to_yaml(str(path), str(tmp_path / "toolkit_config.yaml"), str(tmp_path / "out.yaml"))
