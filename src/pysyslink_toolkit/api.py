@@ -21,6 +21,7 @@ from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlu
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryConfig
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths, resolve_block_libraries
 from pysyslink_toolkit.compile_system import compile_pslk_to_yaml
+from pysyslink_toolkit.SignalNames import get_input_signal_names
 from pysyslink_toolkit.simulate_system import simulate_system
 from pysyslink_toolkit.simulation_options.SimulationOptions import load_simulation_options
 from pysyslink_toolkit.TextFileManager import load_yaml_file
@@ -208,6 +209,12 @@ def _load_variables(pslk_path: str, context: SubmodelContext | None, use_block_v
         return submodel_context.get_submodel_variables(pslk_path, context or SubmodelContext(), use_block_values)
     return submodel_context.load_model_variables(pslk_path)
 
+def _load_system(path: str) -> Dict[str, Any]:
+    """The content of a model or a submodel, that is empty in a new file"""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    return json.loads(text) if text.strip() else {}
+
 def _create_block(
     block_data: Dict[str, Any], variables: Dict[str, Any], pslk_path: str, context: SubmodelContext | None,
     only_to_draw: bool = False
@@ -309,6 +316,7 @@ def get_block_html(
     If pslk_path is a submodel, the context is the block whose results are shown.
     """
     model_path = pslk_path
+    block_id, parent_ids_in_file = str(block_data["id"]), parent_ids
     if context and context.pslk_path and context.block_ids:
         model_path = context.pslk_path
         parent_ids = [*context.block_ids, *parent_ids]
@@ -326,6 +334,9 @@ def get_block_html(
         block = _create_block(block_data, parameter_environment_dict, pslk_path, context)
     except ValueError as e:
         raise BlockHtmlError(str(e)) from e
+    block.input_signal_names = get_input_signal_names(
+        _load_system(pslk_path), parent_ids_in_file, block_id, block.input_ports
+    )
     for plugin in block_library_plugins:
         try:
             return plugin.get_block_html(block, model_path)

@@ -109,6 +109,11 @@ They connect blocks without drawing the link. A `from` block of `routing_library
 
 Both have to be in the same system: a subsystem or a submodel has its own tags, that can be the same as the ones outside of it. There can only be one `goto` with each tag.
 
+## Names of the signals
+A link can have a name, that is only for the user: it does not change the simulation. The scopes show it in the legend of their plot, and it is the `label` of the signal in the custom plots. An input without a named link has the tag of its `from` block, or the name of the block where it comes from.
+
+The names can have equations inside of `$`. Matplotlib only draws a part of LaTeX, and the interactive plots show them as they are written.
+
 ## Notes
 A `note` block of `annotations_library` is a text of the diagram, with LaTeX equations inside of `$` or `$$`. It is only for the editor: the notes are discarded when the model is compiled.
 

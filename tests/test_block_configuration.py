@@ -111,9 +111,11 @@ def low_level_properties(plugin, high_level):
     ("Flag or Number in [1, 2]", False),
     ("1 < Number < 3", False),
     ("len([Number, 4]) + 1", 3),
+    ("str(Third)", "0.333333"),
+    ("str(Number)", "3"),
 ])
 def test_expressions(expression, expected):
-    variables = {"Mode": "a", "Flag": False, "Number": 3}
+    variables = {"Mode": "a", "Flag": False, "Number": 3, "Third": 1 / 3}
     assert SafeEvaluator(variables).visit(ast.parse(expression, mode="eval")) == expected
 
 

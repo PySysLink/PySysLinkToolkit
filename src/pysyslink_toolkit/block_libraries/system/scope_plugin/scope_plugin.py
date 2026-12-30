@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from matplotlib.figure import Figure
+from matplotlib.mathtext import MathTextParser
 import pysyslink_toolkit
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBlockStructure
@@ -61,10 +62,10 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             displays = json.load(f).get("Displays", {})
 
         signals = []
-        for input_port_idx in range(high_level_block.input_ports):
+        for input_port_idx, name in enumerate(high_level_block.input_signal_names):
             display = displays.get("BasicCppBlock/" + self._get_display_id(high_level_block, input_port_idx), {})
             signals.append({
-                "label": f"Input {input_port_idx + 1}",
+                "label": self._get_label(name.text) if name else f"Input {input_port_idx + 1}",
                 "time": display.get("times", []),
                 "values": display.get("values", []),
             })
@@ -75,16 +76,29 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
                 return "There is no data for this scope. Run the simulation to see the plot."
             script = self._get_property_value(high_level_block, "PlotScript", "")
             return self._run_script(script, signals, plot_format, system_json, pslk_path, high_level_block.edited_submodel)
-        return self._default_plot(signals, plot_format)
+        # The name of the block of the only signal does not say anything new
+        has_legend = len(signals) > 1 or any(name and name.is_from_link for name in high_level_block.input_signal_names)
+        return self._default_plot(signals, plot_format, has_legend)
 
     @staticmethod
-    def _default_plot(signals, plot_format):
+    def _get_label(name):
+        # The legends do not show the names that start with _
+        label = (" " if name.startswith("_") else "") + name.replace("$$", "$")
+        try:
+            MathTextParser("path").parse(label)
+        except ValueError:
+            # Matplotlib does not support all of LaTeX, and would not draw the plot
+            return label.replace("$", r"\$")
+        return label
+
+    @staticmethod
+    def _default_plot(signals, plot_format, has_legend):
         # Without pyplot, which would keep every figure in memory
         axes = Figure().add_subplot()
         for signal in signals:
             if signal["time"]:
                 axes.plot(signal["time"], signal["values"], label=signal["label"])
-        if len(signals) > 1:
+        if has_legend and axes.lines:
             axes.legend()
         return figure_to_html(axes.figure, plot_format)
 

@@ -20,6 +20,8 @@ blockLibraries:
             supported_port_types_for_inheritance: 
               - FullySupportedSignalValueType.Any
         blockShape: circle
+        blockHeight: 60
+        blockWidth: 60
         configurationValues:
           - name: PortIndex
             defaultValue: 0
@@ -38,6 +40,8 @@ blockLibraries:
             supported_port_types_for_inheritance: 
               - FullySupportedSignalValueType.Any
         blockShape: circle
+        blockHeight: 60
+        blockWidth: 60
         configurationValues:
           - name: PortIndex
             defaultValue: 0

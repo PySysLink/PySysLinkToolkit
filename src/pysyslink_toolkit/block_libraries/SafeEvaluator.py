@@ -4,6 +4,11 @@ import operator
 from pysyslink_toolkit.PropertyExpressions import UnevaluatedExpression
 
 
+def _to_text(value):
+    """The texts are drawn in the diagram, where 0.3333333333333333 is too long"""
+    return f"{value:.6g}" if isinstance(value, float) else str(value)
+
+
 class SafeEvaluator(ast.NodeVisitor):
     def __init__(self, variables):
         self.variables = variables
@@ -43,7 +48,7 @@ class SafeEvaluator(ast.NodeVisitor):
             "abs": abs,
             "int": int,
             "range": range,
-            "str": str,
+            "str": _to_text,
         }
 
     def visit(self, node):

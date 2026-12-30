@@ -201,3 +201,69 @@ def test_default_plots_do_not_accumulate(model):
     before = pyplot.get_fignums()
     model.html(plot_format="interactive")
     assert pyplot.get_fignums() == before
+
+
+# ---------- The names of the signals ----------
+
+def link(source, target, source_port=0, target_port=0, **values):
+    return {
+        "id": f"{source}{target}{target_port}", "sourceId": source, "sourcePort": source_port, "sourceX": 0, "sourceY": 0,
+        "segmentNode": {"id": "s", "orientation": "Horizontal", "xOrY": 0, "children": []},
+        "targetNodes": {"s": {"targetId": target, "port": target_port, "x": 0, "y": 0}}, **values,
+    }
+
+
+def element(id, outputs=1, **values):
+    return {"id": id, "label": f"Name of {id}", "outputPorts": outputs, **values}
+
+
+def write_system(model, blocks, links, subsystems=(), parent=None):
+    system = json.loads(model.path.read_text())
+    inner = {"blocks": blocks, "links": links, "subsystems": list(subsystems)}
+    system.update({"subsystems": [{**element(parent), "jsonData": inner}]} if parent else inner)
+    model.path.write_text(json.dumps(system))
+
+
+def labels(model, parent_ids=(), **arguments):
+    script = "import json\nraise ValueError(json.dumps([s.label for s in signals]))"
+    block = model.block(CustomPlot=True, PlotScript=script, **arguments)
+    with pytest.raises(BlockHtmlError) as error:
+        pysyslink_toolkit.get_block_html(model.config, block, str(model.path), parent_ids)
+    return json.loads(re.search(r"\[.*\]", str(error.value).splitlines()[0]).group())
+
+
+def test_names_of_the_signals(model):
+    model.write_output([[0, 1]] * 6)
+    tag = {"blockLibrary": "routing_library", "properties": {"Tag": {"type": "string", "value": "speed"}}}
+    named_ports = {"subsystemRenderInformation": {"output_port_labels": ["x", None]}}
+    write_system(model, [element("a"), element("b", 2), element("f", **tag)], [
+        link("a", "scope", 0, 0, name="torque"), link("a", "scope", 0, 1, name=""), link("b", "scope", 1, 2),
+        link("f", "scope", 0, 3), link("sub", "scope", 0, 4), link("a", "other"),
+    ], [element("sub", 2, **named_ports)])
+    assert labels(model, inputs=6) == ["torque", "Name of a", "Name of b 2", "speed", "Name of sub x", "Input 6"]
+
+
+def test_names_of_the_signals_in_a_subsystem(model):
+    display = json.loads(model.output.read_text())["Displays"]["BasicCppBlock/scope"]
+    model.output.write_text(json.dumps({"Displays": {"BasicCppBlock/outer_scope": display}}))
+    write_system(model, [element("a")], [link("a", "scope")], parent="outer")
+    assert labels(model, ["outer"], inputs=1) == ["Name of a"]
+
+
+@pytest.mark.parametrize("plot_format", ["static", "interactive"])
+@pytest.mark.parametrize("name", ["speed", "_x", "$\\dot{x}_1$ (rad/s)", "$$x$$", "$\\unknown{x}$", "5 $", "<b>&"])
+def test_any_name_can_be_drawn(model, name, plot_format):
+    write_system(model, [element("a")], [link("a", "scope", name=name)])
+    assert len(model.html(inputs=1, plot_format=plot_format)) > 1000
+
+
+def test_legend_of_one_signal(model):
+    """The name of its block does not say anything new"""
+    for name, has_legend in (("", False), ("speed", True), ("_x", True)):
+        write_system(model, [element("a")], [link("a", "scope", name=name)])
+        assert ('id="legend_1"' in model.html(inputs=1)) == has_legend
+
+
+def test_scope_in_an_empty_file(model):
+    write_system(model, [], [])
+    assert labels(model) == ["Input 1", "Input 2"]

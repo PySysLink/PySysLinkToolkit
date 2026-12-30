@@ -41,6 +41,8 @@ class HighLevelBlock:
         self.is_in_submodel = False
         # Path and SubmodelContext of the submodel, when its file is open in the editor
         self.edited_submodel = None
+        # A SignalName for each input, or None if it does not have a link. Only known by the plugins that give the html.
+        self.input_signal_names = [None] * input_ports
 
     @property
     def description(self) -> str:
