@@ -56,6 +56,9 @@ def normalize_block_type(block_type_dict: dict) -> dict:
 
     block_type_dict["configurationValues"] = config_dict
 
+    if "description" in block_type_dict:
+        block_type_dict["metadata"] = {"description": block_type_dict.pop("description"), **block_type_dict.get("metadata", {})}
+
     # Accept legacy shape configuration while preferring top-level fields.
     render_info = block_type_dict.pop("renderInformation", None)
     if render_info:

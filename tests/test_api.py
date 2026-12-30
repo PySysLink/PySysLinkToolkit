@@ -242,3 +242,54 @@ def test_command_line_errors(tmp_path):
         result = run_cli(tmp_path, command, "exit 0")
         assert result.returncode != 0
         assert result.stderr.count("ERROR") == 1 and "missing" in result.stderr
+
+
+def test_export_blocks(tmp_path):
+    write_system(tmp_path, create_system([], []))
+    plugin = tmp_path / "plugins" / "described_plugin"
+    plugin.mkdir(parents=True)
+    (plugin / "described.pslkblp.yaml").write_text("""
+pluginName: described
+pluginType: coreBlockLibrary
+blockType: Described
+blockLibraries:
+  - name: described
+    blockTypes:
+      - name: Sum
+        description: Adds its inputs
+        metadata: {category: Math}
+        configurationValues:
+          - {name: Gains, defaultValue: [1, 1], type: "double[]", description: One for each input}
+        inputPortNumber: length(Gains)
+        outputPortNumber: 1
+        inputPortTypes:
+          all: {signal_value_type: double}
+""")
+    (tmp_path / "blocks_config.yaml").write_text("plugin_paths: [./plugins]\nblock_palette_path: ./palette.yaml\n")
+    (tmp_path / "palette.yaml").write_text("categories:\n  - {name: Math, blocks: [core_described/Sum]}\nhidden: [scope_library/scope]\n")
+
+    result = run_cli(tmp_path, "export-blocks", "exit 1", "--toolkit-config", "blocks_config.yaml", file="blocks.json")
+    assert result.returncode == 0, result.stderr
+    catalog = json.loads((tmp_path / "blocks.json").read_text())
+    assert result.stdout == f"{len(catalog['blocks'])} blocks written to blocks.json\n"
+    assert catalog["categories"][0] == {"name": "Math", "blocks": ["core_described/Sum"], "subcategories": []}
+    assert catalog["hidden"] == ["scope_library/scope"]
+    assert catalog["blocks"]["core_described/Sum"] == {
+        "description": "Adds its inputs",
+        "properties": [{"name": "Gains", "type": "double[]", "defaultValue": [1, 1], "description": "One for each input"}],
+        "inputs": {
+            "number": "length(Gains)",
+            "types": {"all": {"port_category": "FullySupportedSignalValue", "signal_value_type": "double", "inheritance_group": 0}},
+        },
+        "outputs": {"number": 1},
+    }
+
+
+def test_all_the_blocks_of_the_toolkit_are_described(tmp_path):
+    (tmp_path / "toolkit_config.yaml").write_text("plugin_paths: [./plugins]\n")
+    api.export_block_catalog(str(tmp_path / "toolkit_config.yaml"), str(tmp_path / "blocks.json"))
+    blocks = json.loads((tmp_path / "blocks.json").read_text())["blocks"]
+    system_libraries = ("scope_library", "subsystems_library", "routing_library", "annotations_library")
+    descriptions = {name: block["description"] for name, block in blocks.items() if name.split("/")[0] in system_libraries}
+    assert len(descriptions) == 8
+    assert all(descriptions.values()), descriptions

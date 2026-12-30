@@ -17,6 +17,7 @@ from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlockStructure
 from pysyslink_toolkit.BlockHtmlError import BlockHtmlError
 from pysyslink_toolkit.BlockRenderInformation import BlockRenderInformation, BlockShape
 from pysyslink_toolkit.block_palette.BlockPalette import BlockReference, organize_block_palette, parse_block_palette_config
+from pysyslink_toolkit.block_libraries.BlockCatalog import get_block_catalog
 from pysyslink_toolkit.block_libraries.BlockLibraryPlugin import BlockLibraryPlugin
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryConfig
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths, resolve_block_libraries
@@ -203,6 +204,23 @@ def get_block_palette(
         for library in libraries
         for block_type in library["blockTypes"]
     ])
+
+def export_block_catalog(toolkit_config_path: str | None, output_path: str) -> int:
+    """
+    Write a JSON file with the description of all the available blocks: their properties, their ports and their category in
+    the palette. The documentation is generated from it. Return the number of blocks.
+    """
+    toolkit_config = parse_toolkit_config(toolkit_config_path)
+    libraries = [
+        library
+        for plugin in load_block_library_plugins_from_paths(toolkit_config.plugin_paths)
+        for library in plugin.block_library_plugin_config.blockLibraries
+    ]
+    catalog = get_block_catalog(libraries, get_block_palette(toolkit_config_path))
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(catalog, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    return len(catalog["blocks"])
 
 def _load_variables(pslk_path: str, context: SubmodelContext | None, use_block_values: bool = False) -> Dict[str, Any]:
     if is_submodel_file(pslk_path):

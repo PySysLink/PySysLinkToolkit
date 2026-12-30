@@ -7,6 +7,7 @@ blockLibraries:
   - name: annotations_library
     blockTypes:
       - name: note
+        description: Text in the diagram, that can have equations. It does not change the simulation.
         inputPortNumber: 0
         outputPortNumber: 0
         blockShape: note

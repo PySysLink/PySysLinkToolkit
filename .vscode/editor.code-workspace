@@ -8,6 +8,9 @@
 		},
 		{
 			"path": "../../PySysLinkBaseBundle"
+		},
+		{
+			"path": "../../PySysLinkDocumentation"
 		}
 	],
 	"settings": {

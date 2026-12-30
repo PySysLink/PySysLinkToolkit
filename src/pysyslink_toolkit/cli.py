@@ -8,7 +8,8 @@ import sys
 from pysyslink_toolkit.api import (
     CompilationError,
     compile_system,
-    compile_and_run_simulation
+    compile_and_run_simulation,
+    export_block_catalog
 )
 from pysyslink_toolkit.ConfigurationFiles import SIMULATION_OPTIONS, TOOLKIT_CONFIGURATION, get_configuration_file
 from pysyslink_toolkit.submodels.Submodel import is_submodel_file
@@ -93,6 +94,12 @@ def get_log_options(args: argparse.Namespace) -> LogOptions:
 
 
 def run_command(args: argparse.Namespace):
+    if args.command == "export-blocks":
+        toolkit_path = resolve_absolute_path(args.toolkit_config) if args.toolkit_config else None
+        number = export_block_catalog(toolkit_path, resolve_absolute_path(args.output))
+        print(f"{number} blocks written to {args.output}")
+        return
+
     pslk_path = resolve_absolute_path(args.pslk)
     if is_submodel_file(pslk_path):
         raise RuntimeError(f"'{args.pslk}' is a submodel, that can only be simulated as part of a model")
@@ -113,10 +120,15 @@ def main():
         dest="command",
         required=True
     )
-    for command in ("compile", "run"):
-        command_parser = subparsers.add_parser(command)
+    for command, description in (("compile", "compile a model"), ("run", "compile and simulate a model")):
+        command_parser = subparsers.add_parser(command, help=description)
         command_parser.add_argument("pslk")
         add_log_arguments(command_parser)
+
+    export_parser = subparsers.add_parser("export-blocks", help="write the description of the installed blocks to a JSON file")
+    export_parser.add_argument("output")
+    export_parser.add_argument("--toolkit-config", help="toolkit configuration file, with the folders of the plugins")
+    add_log_arguments(export_parser)
 
     args = parser.parse_args()
     configure_logging(get_log_options(args))

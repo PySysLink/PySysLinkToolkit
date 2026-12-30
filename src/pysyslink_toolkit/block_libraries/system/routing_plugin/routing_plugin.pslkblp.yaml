@@ -7,6 +7,9 @@ blockLibraries:
   - name: routing_library
     blockTypes:
       - name: goto
+        description: >-
+          Gives its input to all the from blocks with the same tag, without drawing the links. It keeps the diagrams
+          clear when a signal is used in many places.
         inputPortNumber: 1
         inputPortTypes:
           all:
@@ -24,6 +27,7 @@ blockLibraries:
             type: string
             description: The from blocks of the same system with this tag have the signal of this block
       - name: from
+        description: The signal of the goto block with the same tag, without drawing the link.
         inputPortNumber: 0
         outputPortNumber: 1
         outputPortTypes:

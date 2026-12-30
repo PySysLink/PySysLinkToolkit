@@ -7,10 +7,14 @@ blockLibraries:
   - name: scope_library
     blockTypes:
       - name: scope
+        description: >-
+          Plots its inputs against time. Double click on it after a simulation to see the plot, that is updated after
+          each simulation while its window is open. The legend shows the names of the signals.
         configurationValues:
           - name: InputPortNumber
             defaultValue: 1
             type: int
+            description: Number of signals
           - name: PlotFormat
             defaultValue: interactive
             type: enum

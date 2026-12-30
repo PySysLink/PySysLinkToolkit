@@ -7,6 +7,9 @@ blockLibraries:
   - name: subsystems_library
     blockTypes:
       - name: input_port
+        description: >-
+          Input of the subsystem or submodel that contains it. Its output is the signal that is connected to that port
+          from the outside.
         inputPortNumber: 0
         inputPortTypes:
           all:
@@ -27,7 +30,11 @@ blockLibraries:
           - name: PortIndex
             defaultValue: 0
             type: int
+            description: Position of the port in the block, from 0
       - name: output_port
+        description: >-
+          Output of the subsystem or submodel that contains it. The signal that is connected to it can be used from the
+          outside.
         inputPortNumber: 1
         inputPortTypes:
           all:
@@ -48,7 +55,11 @@ blockLibraries:
           - name: PortIndex
             defaultValue: 0
             type: int
+            description: Position of the port in the block, from 0
       - name: submodel # The ports, the text and the rest of the properties are the ones of its file
+        description: >-
+          A system saved in its own file, that can be used in any number of models. Its ports are the ones of the file,
+          and its properties are the parameters that the submodel defines.
         inputPortNumber: 0
         outputPortNumber: 0
         blockText: Submodel
@@ -61,6 +72,9 @@ blockLibraries:
             filters:
               Submodels: [spslk]
       - name: subsystem
+        description: >-
+          Groups a part of the model in one block, to keep the diagrams simple. Its ports are the input_port and
+          output_port blocks that it contains.
         inputPortNumber: 0
         inputPortTypes:
           all:
