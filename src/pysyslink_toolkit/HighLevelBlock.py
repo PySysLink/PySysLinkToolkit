@@ -6,6 +6,16 @@ from pysyslink_toolkit.PortType import PortType
 from pysyslink_toolkit.PropertyExpressions import evaluate_property, evaluate_property_to_draw
 
 
+def describe_block(label: Any, block_type: Any, id: Any) -> str:
+    """How the messages name a block: the label and the type are for the user, and the id is the only unique one."""
+    return f"'{label}' ({block_type}, id {id})"
+
+
+def describe_block_data(data: Dict[str, Any]) -> str:
+    """The same for a block as it is in the file, that may not be valid"""
+    return describe_block(data.get("label", ""), data.get("blockType", "unknown type"), data.get("id", "unknown"))
+
+
 class HighLevelBlock:
     def __init__(
         self,
@@ -32,6 +42,10 @@ class HighLevelBlock:
         # Path and SubmodelContext of the submodel, when its file is open in the editor
         self.edited_submodel = None
 
+    @property
+    def description(self) -> str:
+        return describe_block(self.label, self.block_type, self.id)
+
     @classmethod
     def from_dict(
         cls,
@@ -43,6 +57,15 @@ class HighLevelBlock:
         With only_to_draw, the properties that can not be evaluated have their expression as an UnevaluatedExpression,
         instead of raising an error.
         """
+        try:
+            return cls._from_dict(data, parameter_environment_namespace, only_to_draw)
+        except ValueError as e:
+            raise ValueError(f"Error in block {describe_block_data(data)}: {e}") from e
+
+    @classmethod
+    def _from_dict(
+        cls, data: Dict[str, Any], parameter_environment_namespace: Dict[str, Any], only_to_draw: bool
+    ) -> "HighLevelBlock":
         # Required fields validation
         required_fields = [
             "id", "label", "inputPorts", "outputPorts", "inputPortTypes", "outputPortTypes",
@@ -50,7 +73,7 @@ class HighLevelBlock:
         ]
         missing = [field for field in required_fields if field not in data]
         if missing:
-            raise ValueError(f"Missing required fields in HighLevelBlock: {', '.join(missing)}")
+            raise ValueError(f"Missing required fields: {', '.join(missing)}")
 
         # Type and format checks
         try:
@@ -63,7 +86,7 @@ class HighLevelBlock:
             block_library = str(data["blockLibrary"])
             block_type = str(data["blockType"])
         except (TypeError, ValueError) as e:
-            raise ValueError(f"Invalid type for one of the HighLevelBlock fields: {e}")
+            raise ValueError(f"Invalid type for one of the fields: {e}")
 
         raw_props = data["properties"]
         if not isinstance(raw_props, dict):
@@ -82,9 +105,7 @@ class HighLevelBlock:
                 evaluate = evaluate_property_to_draw if only_to_draw else evaluate_property
                 evaluated = evaluate(entry, parameter_environment_namespace)
             except Exception as e:
-                raise ValueError(
-                    f"Error evaluating property '{key}' of block '{label}', with value {entry['value']!r}: {e}"
-                ) from e
+                raise ValueError(f"Error evaluating property '{key}', with value {entry['value']!r}: {e}") from e
 
             parsed_props[key] = {**entry, "type": ptype, "value": evaluated}
 

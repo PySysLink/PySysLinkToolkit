@@ -7,7 +7,7 @@ import runpy
 import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from pysyslink_toolkit.ConfigurationFiles import INITIALIZATION_SCRIPT, get_configuration_file
-from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
+from pysyslink_toolkit.HighLevelBlock import HighLevelBlock, describe_block, describe_block_data
 from pysyslink_toolkit.PortType import PortCategory, PortType, PortType
 from pysyslink_toolkit.logs import get_logger
 from pysyslink_toolkit.submodels.Submodel import (
@@ -183,6 +183,7 @@ class SubsystemData:
         output_ports: int,
         output_port_types: List[PortType],
         json_data: HighLevelSystem,
+        block_type: str = "subsystem",
     ):
         self.id = id
         self.label = label
@@ -191,6 +192,11 @@ class SubsystemData:
         self.output_ports = output_ports
         self.output_port_types = output_port_types
         self.json_data = json_data
+        self.block_type = block_type
+
+    @property
+    def description(self) -> str:
+        return describe_block(self.label, self.block_type, self.id)
 
     @classmethod
     def from_dict(
@@ -217,7 +223,7 @@ class SubsystemData:
             output_ports = int(data["outputPorts"])
             output_port_types = [PortType.from_dict(data_o) for data_o in data["outputPortTypes"]]
         except (TypeError, ValueError) as e:
-            raise ValueError(f"Invalid type for one of the HighLevelBlock fields: {e}")
+            raise ValueError(f"Invalid type for one of the fields of the subsystem '{data['label']}' (id {data['id']}): {e}")
 
         raw_json_data = data["jsonData"]
         json_data = HighLevelSystem.from_dict(raw_json_data, parameter_environment_namespace, files)
@@ -242,7 +248,7 @@ class SubsystemData:
         """The submodel of a block, as a subsystem whose variables are its own ones"""
         label = str(data["label"])
         if not files:
-            raise ValueError(f"The submodel '{label}' needs the path of the file where it is used")
+            raise ValueError(f"The submodel {describe_block_data(data)} needs the path of the file where it is used")
         directory = os.path.dirname(files[-1])
         try:
             submodel = load_submodel_of_block(data, parameter_environment_namespace, directory)
@@ -256,7 +262,7 @@ class SubsystemData:
             variables = submodel.get_variables(parameters, parameter_environment_namespace)
             json_data = HighLevelSystem.from_dict(submodel.system, variables, (*files, real_path))
         except Exception as e:
-            raise ValueError(f"In the submodel '{label}': {e}") from e
+            raise ValueError(f"In the submodel {describe_block_data(data)}: {e}") from e
 
         def get_port_types(number: int) -> List[PortType]:
             return [PortType(port_category=PortCategory.inherited) for _ in range(number)]
@@ -269,6 +275,7 @@ class SubsystemData:
             output_ports=len(submodel.output_labels),
             output_port_types=get_port_types(len(submodel.output_labels)),
             json_data=json_data,
+            block_type=str(data["blockType"]),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -474,7 +481,7 @@ class HighLevelSystem:
 
             if len(outer_links) != 1:
                 raise ValueError(
-                    f"Input '{input_block.label}' ({port}) of '{subsystem.label}' must have exactly one incoming link."
+                    f"Input '{input_block.label}' ({port}) of block {subsystem.description} must have exactly one incoming link."
                 )
 
             outer = outer_links[0]
@@ -487,7 +494,7 @@ class HighLevelSystem:
 
             if len(produced) != 1:
                 raise ValueError(
-                    f"The input port '{input_block.label}' inside of '{subsystem.label}' must have one outgoing link."
+                    f"The block {input_block.description} inside of {subsystem.description} must have one outgoing link."
                 )
 
             inner_link = produced[0]
@@ -516,7 +523,7 @@ class HighLevelSystem:
 
             if len(producer) != 1:
                 raise ValueError(
-                    f"The output port '{output_block.label}' inside of '{subsystem.label}' must have one incoming link."
+                    f"The block {output_block.description} inside of {subsystem.description} must have one incoming link."
                 )
 
             producer = producer[0]
@@ -676,7 +683,7 @@ class HighLevelSystem:
 
             return False
 
-        def assign(dst, src):
+        def assign(dst, src, context):
             """
             Copy concrete type src into inherited dst.
             Returns True if changed.
@@ -689,7 +696,8 @@ class HighLevelSystem:
             
             if not is_allowed_inheritance(dst, src):
                 raise ValueError(
-                    f"Incompatible inheritance: {src} not allowed for port constraints {dst.supported_port_types_for_inheritance}"
+                    f"Incompatible port types: {src.to_string()} is not one of the types that can be inherited, "
+                    f"{dst.to_string()}. {context}"
                 )
 
             dst.port_category = src.port_category
@@ -704,7 +712,7 @@ class HighLevelSystem:
 
             return True
 
-        def unify(a, b, context=""):
+        def unify(a, b, context):
             """
             Make a and b compatible.
             Returns True if something changed.
@@ -713,17 +721,17 @@ class HighLevelSystem:
             if is_known(a) and is_known(b):
                 if not same_type(a, b):
                     raise ValueError(
-                        f"Incompatible port types {a} vs {b}. {context}"
+                        f"Incompatible port types: {a.to_string()} and {b.to_string()}. {context}"
                     )
                 return False
 
             # a known, b inherited
             if is_known(a) and is_inherited(b):
-                return assign(b, a)
+                return assign(b, a, context)
 
             # b known, a inherited
             if is_known(b) and is_inherited(a):
-                return assign(a, b)
+                return assign(a, b, context)
 
             # both inherited
             return False
@@ -751,7 +759,7 @@ class HighLevelSystem:
                 if link.source_port >= len(src_block.output_port_types):
                     raise ValueError(
                         f"Invalid source port {link.source_port} "
-                        f"on block '{src_block.id}'"
+                        f"on block {src_block.description}"
                     )
 
                 src_type = src_block.output_port_types[link.source_port]
@@ -767,7 +775,7 @@ class HighLevelSystem:
                     if target.port >= len(tgt_block.input_port_types):
                         raise ValueError(
                             f"Invalid target port {target.port} "
-                            f"on block '{tgt_block.id}'"
+                            f"on block {tgt_block.description}"
                         )
 
                     tgt_type = tgt_block.input_port_types[target.port]
@@ -776,9 +784,8 @@ class HighLevelSystem:
                         src_type,
                         tgt_type,
                         context=(
-                            f"Connection "
-                            f"{src_block.id}.out[{link.source_port}] -> "
-                            f"{tgt_block.id}.in[{target.port}]"
+                            f"In the link from the output port {link.source_port} of block {src_block.description} "
+                            f"to the input port {target.port} of block {tgt_block.description}"
                         ),
                     )
 
@@ -814,8 +821,8 @@ class HighLevelSystem:
                             else:
                                 if not same_type(known, pt):
                                     raise ValueError(
-                                        f"Conflicting inherited group "
-                                        f"{group_id} on block '{block.id}'"
+                                        f"The ports of block {block.description} must have the same type, "
+                                        f"but they are {known.to_string()} and {pt.to_string()}"
                                     )
 
                     if known is not None:
@@ -824,26 +831,28 @@ class HighLevelSystem:
                                 known,
                                 pt,
                                 context=(
-                                    f"Block '{block.id}' "
-                                    f"group {group_id}"
+                                    f"In the ports of block {block.description}"
                                 ),
                             )
 
         # ---------------------------------------------------------
         # Final unresolved check
         # ---------------------------------------------------------
-        for block in self.blocks:
-
-            for i, pt in enumerate(block.input_port_types):
-                if is_inherited(pt):
-                    raise ValueError(
-                        f"Could not resolve input port type "
-                        f"{block.id}.in[{i}]"
-                    )
-
-            for i, pt in enumerate(block.output_port_types):
-                if is_inherited(pt):
-                    raise ValueError(
-                        f"Could not resolve output port type "
-                        f"{block.id}.out[{i}]"
-                    )
+        connected_inputs = {
+            (target.target_id, target.port) for link in self.links for target in link.target_nodes.values()
+        }
+        unresolved_ports = [
+            (block, direction, i)
+            for block in self.blocks
+            for direction, port_types in (("input", block.input_port_types), ("output", block.output_port_types))
+            for i, pt in enumerate(port_types)
+            if is_inherited(pt)
+        ]
+        for block, direction, i in unresolved_ports:
+            # The ports that depend on it are not the ones to fix
+            if direction == "input" and (block.id, i) not in connected_inputs:
+                raise ValueError(
+                    f"The input port {i} of block {block.description} has nothing connected, so its type is not known"
+                )
+        for block, direction, i in unresolved_ports:
+            raise ValueError(f"The type of the {direction} port {i} of block {block.description} is not known")

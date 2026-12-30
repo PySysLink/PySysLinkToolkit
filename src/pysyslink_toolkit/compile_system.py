@@ -5,7 +5,7 @@ import yaml
 import pathlib
 from typing import Dict, Any, List
 from pysyslink_toolkit.block_libraries.BlockLibraryPluginConfig import BlockLibraryPluginConfig
-from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
+from pysyslink_toolkit.HighLevelBlock import HighLevelBlock, describe_block
 from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelLink, LowLevelBlockStructure
 from pysyslink_toolkit.block_libraries.ParseBlockLibraries import load_block_library_plugins_from_paths
 from pysyslink_toolkit.TextFileManager import _load_toolkit_config, load_yaml_file
@@ -24,7 +24,9 @@ def compile_high_level_block(block: HighLevelBlock, plugins: list[BlockLibraryPl
             return plugin.compile_block(block, pslk_path)
         except NotImplementedError:
             continue
-    raise RuntimeError(f"No plugin could compile block: {block.block_type}")
+        except Exception as e:
+            raise RuntimeError(f"Error compiling block {block.description}: {e}") from e
+    raise RuntimeError(f"No plugin could compile block {block.description}")
 
 def update_ports(block: HighLevelBlock, plugins: list[BlockLibraryPluginConfig], pslk_path: str) -> None:
     """
@@ -36,14 +38,14 @@ def update_ports(block: HighLevelBlock, plugins: list[BlockLibraryPluginConfig],
         except NotImplementedError:
             continue
         except Exception as e:
-            raise ValueError(f"Error getting the ports of block '{block.label}': {e}") from e
+            raise ValueError(f"Error getting the ports of block {block.description}: {e}") from e
         # Copies, as the propagation of the types changes them
         block.input_ports = information.input_ports
         block.input_port_types = [PortType.from_dict(port.to_dict()) for port in information.input_port_types]
         block.output_ports = information.output_ports
         block.output_port_types = [PortType.from_dict(port.to_dict()) for port in information.output_port_types]
         return
-    raise RuntimeError(f"No plugin could get the ports of block: {block.block_type}")
+    raise RuntimeError(f"No plugin could get the ports of block {block.description}")
 
 def format_property_value(prop_type, value):
     try:
@@ -69,7 +71,10 @@ def serialize_block(block: LowLevelBlock) -> dict:
     if "properties" in d:
         for k, v in d["properties"].items():
             if isinstance(v, dict) and "type" in v and "value" in v:
-                d["properties"][k]["value"] = format_property_value(v["type"], v["value"])
+                try:
+                    d["properties"][k]["value"] = format_property_value(v["type"], v["value"])
+                except ValueError as e:
+                    raise ValueError(f"Error in block {describe_block(block.name, block.block_class, block.id)}: {e}") from e
     return d
 
 def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str | None, output_yaml_path: str):
@@ -108,6 +113,8 @@ def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str | None, output
         all_links.extend(struct.links)
         port_maps[block_id] = struct.port_map
 
+    descriptions = {block.id: block.description for block in high_level_system.blocks}
+
     # Now resolve high-level links to low-level links using port maps
     for link in high_level_system.links:
         src_id = link.source_id
@@ -116,7 +123,9 @@ def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str | None, output
         src_map = port_maps.get(src_id, {})
         src_ll = src_map.get(("output", src_port))
         if not src_ll:
-            raise RuntimeError(f"Cannot resolve link: {link}")
+            raise RuntimeError(
+                f"Cannot resolve link '{link.id}': block {descriptions.get(src_id, src_id)} has no output port {src_port}"
+            )
 
         src_block_id, src_port_idx = src_ll
 
@@ -129,8 +138,8 @@ def compile_pslk_to_yaml(pslk_path: str, toolkit_config_path: str | None, output
             tgt_ll = tgt_map.get(("input", tgt_port))
             if tgt_ll is None:
                 raise RuntimeError(
-                    f"Cannot resolve target of link '{link.id}' (segment {segment_id}): "
-                    f"{tgt_id}:{tgt_port} not found in port map"
+                    f"Cannot resolve link '{link.id}' (segment {segment_id}): "
+                    f"block {descriptions.get(tgt_id, tgt_id)} has no input port {tgt_port}"
                 )
 
             for i, (tgt_block_id, tgt_port_idx) in enumerate(tgt_ll if isinstance(tgt_ll, list) else [tgt_ll]):

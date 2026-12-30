@@ -271,8 +271,8 @@ def _get_render_information_for_block(
             render_log.debug("Not implemented error happened: %s", e)
             continue
         except Exception as e:
-            raise RuntimeError(f"Exception while getting block render information: {e}")
-    raise RuntimeError(f"No plugin could provide render information for block: {block.block_type}")
+            raise RuntimeError(f"Error drawing block {block.description}: {e}") from e
+    raise RuntimeError(f"No plugin could draw block {block.description}")
 
 def get_subsystem_render_information(
     toolkit_config_path: str | None, subsystem_data: Dict[str, Any], pslk_path: str, context: SubmodelContext | None = None
@@ -334,5 +334,5 @@ def get_block_html(
         except BlockHtmlError:
             raise
         except Exception as e:
-            raise RuntimeError(f"Exception while getting block html: {e}")
-    raise RuntimeError(f"No plugin could provide html for block: {block.block_type}")
+            raise RuntimeError(f"Error getting the html of block {block.description}: {e}") from e
+    raise RuntimeError(f"No plugin could provide the html of block {block.description}")

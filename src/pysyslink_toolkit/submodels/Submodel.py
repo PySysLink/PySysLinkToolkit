@@ -19,6 +19,7 @@ import numpy as np
 import yaml
 from dacite import from_dict
 
+from pysyslink_toolkit.HighLevelBlock import describe_block_data
 from pysyslink_toolkit.PropertyExpressions import (
     UnevaluatedExpression, evaluate_property, evaluate_property_to_draw, has_text_expression, is_path
 )
@@ -104,7 +105,7 @@ def _get_port_labels(blocks: List[Dict[str, Any]], block_type: str) -> List[str]
             try:
                 ports.append((int(index), str(block.get("label", ""))))
             except (TypeError, ValueError):
-                raise ValueError(f"The PortIndex of '{block.get('label')}' must be an integer, but it is {index!r}") from None
+                raise ValueError(f"The PortIndex of block {describe_block_data(block)} must be an integer, but it is {index!r}") from None
     ports.sort()
     if [index for index, _ in ports] != list(range(len(ports))):
         raise ValueError(

@@ -208,7 +208,7 @@ def test_render_inside_of_a_submodel(tmp_path):
 @pytest.mark.parametrize("arguments, message", [
     ({"script": "a = 1\nb = missing"}, "Error in line 2 of the initialization script: NameError: name 'missing' is not defined"),
     ({"script": "a = 1\nb = ("}, "Error in line 2 of the initialization script: '(' was never closed"),
-    ({"value": "typo"}, "Error evaluating property 'Value' of block 'a', with value 'typo': name 'typo' is not defined"),
+    ({"value": "typo"}, "Error in block 'a' (dummy, id a): Error evaluating property 'Value', with value 'typo': name 'typo' is not defined"),
     ({"mask": "configurationValues: [{name: k}]"}, "the parameter 1 needs a name and a type"),
     ({"mask": "configurationValues: [{name: 2k, type: int}]"}, "'2k' can not be the name of a parameter"),
     ({"mask": "configurationValues: [{name: k, type: int}, {name: k, type: int}]"}, "more than one parameter named 'k'"),
@@ -218,7 +218,7 @@ def test_render_inside_of_a_submodel(tmp_path):
 def test_errors_inside_of_a_submodel(tmp_path, arguments, message):
     write_simple_submodel(tmp_path / "gain.spslk", **arguments)
     error = get_error(tmp_path, {**create_submodel_block("s", "gain.spslk", 1, 1), "label": "My gain"})
-    assert "In the submodel 'My gain'" in error and message in error
+    assert "In the submodel 'My gain' (submodel, id s): " in error and message in error
 
 
 @pytest.mark.parametrize("block, message", [
@@ -253,7 +253,7 @@ def test_input_without_link(tmp_path):
     write_simple_submodel(tmp_path / "gain.spslk")
     path = write_system(tmp_path, create_system([create_submodel_block("s", "gain.spslk", 1, 1)], []))
     result = api.compile_system(str(tmp_path / "toolkit_config.yaml"), str(path), str(tmp_path / "output.yaml"))
-    assert "Input 'u' (0) of 's' must have exactly one incoming link" in result
+    assert "Input 'u' (0) of block 's' (submodel, id s) must have exactly one incoming link" in result
 
 
 def test_render_with_expressions_that_can_not_be_evaluated(tmp_path):

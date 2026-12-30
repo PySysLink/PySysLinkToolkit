@@ -94,15 +94,47 @@ def test_nested_subsystems(tmp_path):
     }
 
 
+def get_compilation_error(directory, blocks, links):
+    path = write_system(directory, create_system(blocks, links))
+    result = api.compile_system(str(directory / "toolkit_config.yaml"), str(path), str(directory / "output.yaml"))
+    assert result.startswith("failure")
+    return result.strip().splitlines()[-1]
+
+
 @pytest.mark.parametrize("block, message", [
-    (create_block("a", "missing_library", "dummy", 0, 0), "No plugin could compile block"),
-    (dummy("a", Value=("double", "missing + 1")), "Error evaluating property 'Value' of block 'a'"),
+    (create_block("a", "missing_library", "dummy", 0, 0), "No plugin could compile block 'My block' (dummy, id a)"),
+    (dummy("a", Value=("double", "missing + 1")), "Error in block 'My block' (dummy, id a): Error evaluating property 'Value'"),
+    ({**dummy("a"), "properties": []}, "Error in block 'My block' (dummy, id a): `properties` must be a dictionary"),
+    (create_block("a", "neuron_library", "neuron", 1, 1, Gains=("float[]", [1]), Offset=("string", "text")), "Error compiling block 'My block' (neuron, id a): "),
 ])
 def test_compilation_errors(tmp_path, block, message):
-    path = write_system(tmp_path, create_system([block], []))
-    result = api.compile_system(str(tmp_path / "toolkit_config.yaml"), str(path), str(tmp_path / "output.yaml"))
-    assert result.startswith("failure")
+    result = get_compilation_error(tmp_path, [{**block, "label": "My block"}], [])
     assert message in result
+
+
+def with_port_type(block, signal_type):
+    port_type = {"port_category": "Inherited"} if signal_type is None else {
+        "port_category": "FullySupportedSignalValue", "signal_value_type": signal_type}
+    return {
+        **block, "label": f"My {block['id']}",
+        "inputPortTypes": [port_type] * block["inputPorts"], "outputPortTypes": [port_type] * block["outputPorts"],
+    }
+
+
+@pytest.mark.parametrize("types, links, message", [
+    ((None, "double"), [], "The input port 0 of block 'My a' (dummy, id a) has nothing connected, so its type is not known"),
+    # The outputs of b are not known either, but because of the input of a
+    ((None, None), [create_link("a", 0, ("b", 0), ("b", 1))], "The input port 0 of block 'My a' (dummy, id a) has nothing connected"),
+    ((None, None), [create_link("a", 0, ("a", 0), ("a", 1), ("b", 0), ("b", 1))], "The type of the input port 0 of block 'My a' (dummy, id a) is not known"),
+    (("int", "double"), [create_link("a", 2, ("b", 1))],
+     "Incompatible port types: FullySupportedSignalValue.int and FullySupportedSignalValue.double. "
+     "In the link from the output port 2 of block 'My a' (dummy, id a) to the input port 1 of block 'My b' (dummy, id b)"),
+    (("double", "double"), [create_link("a", 5, ("b", 1))], "Invalid source port 5 on block 'My a' (dummy, id a)"),
+    (("double", "double"), [create_link("a", 0, ("b", 7))], "Invalid target port 7 on block 'My b' (dummy, id b)"),
+])
+def test_errors_in_the_ports(tmp_path, types, links, message):
+    blocks = [with_port_type(dummy(block_id), signal_type) for block_id, signal_type in zip("ab", types)]
+    assert message in get_compilation_error(tmp_path, blocks, links)
 
 
 def test_block_libraries(tmp_path):
