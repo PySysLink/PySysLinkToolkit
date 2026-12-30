@@ -20,6 +20,16 @@ blockLibraries:
               options:
                 - interactive
                 - static
+          - name: PlotTheme
+            defaultValue: auto
+            type: enum
+            metadata:
+              label: Plot theme
+              description: Colors of the plot. With auto, they are the ones of the theme of the editor
+              options:
+                - auto
+                - light
+                - dark
           - name: CustomPlot
             defaultValue: false
             type: bool
@@ -30,6 +40,7 @@ blockLibraries:
             defaultValue: |
               # signals has one element for each input, with time, values and label.
               # plt, np and the variables of the initialization script can also be used.
+              # plot_theme is 'light' or 'dark', to choose other colors than the default ones.
               for signal in signals:
                   plt.plot(signal.time, signal.values, label=signal.label)
 

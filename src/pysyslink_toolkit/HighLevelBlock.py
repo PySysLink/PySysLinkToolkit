@@ -43,6 +43,8 @@ class HighLevelBlock:
         self.edited_submodel = None
         # A SignalName for each input, or None if it does not have a link. Only known by the plugins that give the html.
         self.input_signal_names = [None] * input_ports
+        # The one of the editor, "light" or "dark". Only known by the plugins that give the html.
+        self.theme = "light"
 
     @property
     def description(self) -> str:

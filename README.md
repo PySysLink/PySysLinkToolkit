@@ -114,6 +114,19 @@ A link can have a name, that is only for the user: it does not change the simula
 
 The names can have equations inside of `$`. Matplotlib only draws a part of LaTeX, and the interactive plots show them as they are written.
 
+## Colors of the plots
+The property "Plot theme" of a scope is `auto`, to use the theme of the editor, `light` or `dark`.
+
+In a custom plot, the dark colors are the default ones of matplotlib while the script runs. A script that does not choose any color works with both themes. The colors that it chooses are not changed, so a line with `color="black"` can not be seen in a dark plot. For these cases there is the variable `plot_theme`, that is `"light"` or `"dark"`:
+
+```python
+plt.plot(signal.time, signal.values, color="white" if plot_theme == "dark" else "black")
+```
+
+A script with its own style, for example with `plt.style.use("ggplot")`, should use the `light` theme.
+
+The plugins that give the HTML of a block have the theme of the editor in `high_level_block.theme`. The text and the tables already have the colors of the editor, so it is only needed for images or fixed colors.
+
 ## Notes
 A `note` block of `annotations_library` is a text of the diagram, with LaTeX equations inside of `$` or `$$`. It is only for the editor: the notes are discarded when the model is compiled.
 

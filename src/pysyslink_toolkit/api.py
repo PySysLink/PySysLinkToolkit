@@ -305,7 +305,7 @@ def _check_submodel_block(block_data: Dict[str, Any], variables: Dict[str, Any],
 
 def get_block_html(
     toolkit_config_path: str | None, block_data: Dict[str, Any], pslk_path: str, parent_ids: Sequence[str] = (),
-    context: SubmodelContext | None = None
+    context: SubmodelContext | None = None, theme: str = "light"
 ) -> str:
     """
     Return the html of a block, like the plot of a scope.
@@ -314,6 +314,8 @@ def get_block_html(
     them as part of the id of the block.
 
     If pslk_path is a submodel, the context is the block whose results are shown.
+
+    The theme is the one where the html is shown, "light" or "dark".
     """
     model_path = pslk_path
     block_id, parent_ids_in_file = str(block_data["id"]), parent_ids
@@ -337,6 +339,7 @@ def get_block_html(
     block.input_signal_names = get_input_signal_names(
         _load_system(pslk_path), parent_ids_in_file, block_id, block.input_ports
     )
+    block.theme = theme
     for plugin in block_library_plugins:
         try:
             return plugin.get_block_html(block, model_path)

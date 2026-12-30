@@ -14,6 +14,7 @@ from pysyslink_toolkit.LowLevelBlockStructure import LowLevelBlock, LowLevelBloc
 from pysyslink_toolkit.HighLevelBlock import HighLevelBlock
 
 from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_html import figure_to_html
+from pysyslink_toolkit.block_libraries.system.scope_plugin.plot_style import get_plot_theme, plot_style
 from pysyslink_toolkit.ConfigurationFiles import INITIALIZATION_SCRIPT, SIMULATION_OPTIONS, get_configuration_file
 from pysyslink_toolkit.logs import get_logger
 from pysyslink_toolkit.simulation_options.SimulationOptions import get_output_path, load_simulation_options
@@ -71,14 +72,16 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             })
 
         plot_format = self._get_property_value(high_level_block, "PlotFormat", "interactive")
+        plot_theme = get_plot_theme(self._get_property_value(high_level_block, "PlotTheme", "auto"), high_level_block.theme)
         if self._get_property_value(high_level_block, "CustomPlot", False):
             if not any(signal["time"] for signal in signals):
                 return "There is no data for this scope. Run the simulation to see the plot."
             script = self._get_property_value(high_level_block, "PlotScript", "")
-            return self._run_script(script, signals, plot_format, system_json, pslk_path, high_level_block.edited_submodel)
+            return self._run_script(script, signals, plot_format, plot_theme, system_json, pslk_path, high_level_block.edited_submodel)
         # The name of the block of the only signal does not say anything new
         has_legend = len(signals) > 1 or any(name and name.is_from_link for name in high_level_block.input_signal_names)
-        return self._default_plot(signals, plot_format, has_legend)
+        with plot_style(plot_theme):
+            return self._default_plot(signals, plot_format, has_legend)
 
     @staticmethod
     def _get_label(name):
@@ -102,13 +105,14 @@ class ScopePlugin(pysyslink_toolkit.BlockLibraryPlugin):
             axes.legend()
         return figure_to_html(axes.figure, plot_format)
 
-    def _run_script(self, script, signals, plot_format, system_json, pslk_path, edited_submodel):
+    def _run_script(self, script, signals, plot_format, plot_theme, system_json, pslk_path, edited_submodel):
         # In another process, so that an endless loop does not block the server
         model_directory = os.path.dirname(os.path.abspath(pslk_path))
         request = {
             "script": script,
             "signals": signals,
             "format": plot_format,
+            "theme": plot_theme,
             "initialization_script": get_configuration_file(system_json, INITIALIZATION_SCRIPT, pslk_path),
             "submodel": {
                 "path": edited_submodel[0], "context": dataclasses.asdict(edited_submodel[1])

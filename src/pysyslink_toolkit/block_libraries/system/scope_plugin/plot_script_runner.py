@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from plot_html import figure_to_html
+from plot_style import get_style
 
 SCRIPT_NAME = "<plot script>"
 
@@ -46,6 +47,8 @@ def describe_error(error: BaseException, script: str) -> str:
 def run(request: dict) -> dict:
     script = request["script"]
     namespace = {}
+    # Before the scripts, so that the colors that they choose are used
+    matplotlib.rcParams.update(get_style(request["theme"]))
     if request["submodel"]:
         # Only imported when it is needed, as it is slow
         from pysyslink_toolkit.submodels.SubmodelContext import SubmodelContext, get_submodel_variables
@@ -59,6 +62,7 @@ def run(request: dict) -> dict:
         __name__="__main__",
         plt=plt,
         np=np,
+        plot_theme=request["theme"],
         signals=[
             SimpleNamespace(
                 label=signal["label"],

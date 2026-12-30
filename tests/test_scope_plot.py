@@ -1,6 +1,7 @@
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -44,7 +45,7 @@ class Model:
         }}))
 
     def block(self, inputs=2, **properties):
-        types = {"PlotScript": "code", "PlotFormat": "enum", "CustomPlot": "bool"}
+        types = {"PlotScript": "code", "PlotFormat": "enum", "PlotTheme": "enum", "CustomPlot": "bool"}
         port = {"port_category": "Inherited", "inheritance_group": 0,
                 "supported_port_types_for_inheritance": ["FullySupportedSignalValueType.Any"]}
         return {
@@ -56,11 +57,13 @@ class Model:
             },
         }
 
-    def html(self, script=None, plot_format="static", **arguments):
+    def html(self, script=None, plot_format="static", plot_theme=None, theme="light", **arguments):
         properties = {"PlotFormat": plot_format}
+        if plot_theme is not None:
+            properties["PlotTheme"] = plot_theme
         if script is not None:
             properties.update(CustomPlot=True, PlotScript=script)
-        return pysyslink_toolkit.get_block_html(self.config, self.block(**arguments, **properties), str(self.path))
+        return pysyslink_toolkit.get_block_html(self.config, self.block(**arguments, **properties), str(self.path), theme=theme)
 
 
 @pytest.fixture
@@ -109,11 +112,12 @@ def test_scopes_without_the_new_properties(model):
 
     render = pysyslink_toolkit.get_block_render_information(model.config, block, str(model.path)).to_dict()
     added = render["additional_properties"]
-    assert set(added) == {"PlotFormat", "CustomPlot", "PlotScript"}
+    assert set(added) == {"PlotFormat", "PlotTheme", "CustomPlot", "PlotScript"}
+    assert added["PlotTheme"]["defaultValue"] == "auto"
     assert added["CustomPlot"]["defaultValue"] is False
     assert added["PlotScript"]["metadata"]["visibleWhen"] == {"CustomPlot": True}
 
-    complete = model.block(PlotFormat="static", CustomPlot=True, PlotScript="")
+    complete = model.block(PlotFormat="static", PlotTheme="auto", CustomPlot=True, PlotScript="")
     render = pysyslink_toolkit.get_block_render_information(model.config, complete, str(model.path)).to_dict()
     assert render["additional_properties"] == {}
 
@@ -267,3 +271,40 @@ def test_legend_of_one_signal(model):
 def test_scope_in_an_empty_file(model):
     write_system(model, [], [])
     assert labels(model) == ["Input 1", "Input 2"]
+
+
+BACKGROUNDS = {"light": "#ffffff", "dark": "#1f1f1f"}
+
+
+@pytest.mark.parametrize("plot_format", ["static", "interactive"])
+@pytest.mark.parametrize("script", [None, "plt.plot(signals[0].time, signals[0].values)"])
+def test_themes(model, script, plot_format):
+    for plot_theme, theme, expected in (
+        (None, "light", "light"), (None, "dark", "dark"), ("light", "dark", "light"), ("dark", "light", "dark"), ("auto", "light", "light"), ("auto", "dark", "dark"),
+    ):
+        html = model.html(script, plot_format, plot_theme=plot_theme, theme=theme)
+        found = [name for name, color in BACKGROUNDS.items() if color in html]
+        assert found == [expected], (plot_theme, theme)
+
+
+def test_script_chooses_colors(model):
+    """The colors of the user are used, also the ones of the initialization script"""
+    script = """
+assert plot_theme == 'dark'
+assert plt.rcParams['text.color'] == '#123456'
+plt.figure(facecolor='#abcdef')
+plt.plot(signals[0].time, signals[0].values, color='black')
+"""
+    (model.path.parent / "init.py").write_text("import matplotlib.pyplot as plt\nplt.rcParams['text.color'] = '#123456'\n")
+    for plot_format in ("static", "interactive"):
+        html = model.html(script, plot_format, plot_theme="dark").lower()
+        assert "#abcdef" in html and "#000000" in html
+
+
+def test_themes_at_the_same_time(model):
+    """The server draws each plot in a thread, and matplotlib has one style for all of them"""
+    themes = ["light", "dark"] * 8
+    with ThreadPoolExecutor(8) as pool:
+        plots = list(pool.map(lambda theme: model.html(plot_theme=theme), themes))
+    for theme, plot in zip(themes, plots):
+        assert [name for name, color in BACKGROUNDS.items() if color in plot] == [theme]
