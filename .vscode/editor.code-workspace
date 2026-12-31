@@ -11,6 +11,9 @@
 		},
 		{
 			"path": "../../PySysLinkDocumentation"
+		},
+		{
+			"path": "../../github_home"
 		}
 	],
 	"settings": {
