@@ -30,6 +30,9 @@ jobs:
       - name: Install project with test dependencies
         run: pip install .[test]
 
+      - name: Run the tests
+        run: python -m pytest tests
+
       - name: Build distribution
         run: python -m build
 

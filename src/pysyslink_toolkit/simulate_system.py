@@ -31,7 +31,15 @@ async def simulate_system(
     # What was printed until now has to be before the output of the simulation
     sys.stdout.flush()
     sys.stderr.flush()
-    return_code = subprocess.run(command, cwd=Path(system_yaml_path).parent).returncode
+    try:
+        return_code = subprocess.run(command, cwd=Path(system_yaml_path).parent).returncode
+    except FileNotFoundError as error:
+        if error.filename != command[0]:
+            raise
+        raise SimulationError(
+            "The simulation engine is not installed: the command PySysLinkBase was not found. "
+            "Install the package PySysLinkBaseBundle: https://pysyslink.readthedocs.io/en/latest/installation.html"
+        ) from None
     if return_code != 0:
         reason = f"signal {-return_code}" if return_code < 0 else f"exit code {return_code}"
         raise SimulationError(f"The simulation failed, PySysLinkBase ended with {reason}")
